@@ -1,0 +1,198 @@
+import { drivePdfApi } from '../drive/pdfYazici';
+import { rememberedUser } from '../drive/auth';
+import type { DriveLocation } from '../drive/driveLibrary';
+import { IdbPendingStore } from '../kalem/bekleyenDepo';
+import type { PendingRecord } from '../kalem/bekleyenFark';
+import { PendingSaver } from '../kalem/bekleyenKayit';
+import { PenModel } from '../kalem/cizimModeli';
+import { DriveUploader, type UploadDeps, type UploaderHooks, type UploadStatus } from '../kalem/pdfKayit';
+import { FotoEkleyici, type FotoEkleyiciBaglam } from '../defter/fotoEkleme';
+import type { BosSayfaBilgisi } from '../defter/bosSayfa';
+import type { TemizTercih } from '../elYazisi/temizGorunum';
+import type { TemizYazici } from '../elYazisi/temizSayfa';
+import type { DriveOcrKaynak } from '../ocr/okuyucuOcrKaynak';
+import type { DosyaCopIstegi } from '../ui/copAkisi';
+import { setCanvasStats } from '../ui/tani';
+import { CanvasBudget, deviceLimits } from './canvasButcesi';
+import type { BookPage } from './kitapSayfalari';
+import type { TopicMaterials } from './konuKesfi';
+import type { SayfaIsiBaglami } from './Okuyucu';
+import { getPdf } from './pdfOnbellek';
+import type { TemizSahte } from './temizSahte';
+import type { TemizBildirim, TemizYaziOkuyucu } from './temizYaziOkuyucu';
+
+// Two books, step A2 (KARAR 1.1, "servis" rows): what every reader side shares, in ONE object: the pen model,
+// the device records and the Drive queue, the canvas budget (one side yet; per side in step A4), the versions
+// written, the page-job files, the photo adder, the summary-addition sets, the topic / page caches, main.ts's
+// hooks, the handwriting record and clean-view loaders. Okuyucu.ts uses them through `okuyucuServis()`; it builds
+// the service once, at the place the old module-level values were made, with its callbacks (kancalar).
+// Behaviour is the same as before the move: the same objects, made in the same order, the same listeners.
+
+export interface Prepared { pages: BookPage[]; ratios: number[] }
+
+// The topic / page caches, one per page like the service (also servis.topicCache / servis.pageCache: the same maps).
+// Module-level so that Okuyucu.ts names them as before (okuyucuKonuKlasoru.test.ts runs its functions with a stand-in).
+export const topicCache = new Map<string, Promise<TopicMaterials | null>>();   // surum 2: folder|klasor → materials
+export const pageCache = new Map<string, Prepared>();                          // surum 2: file id + version → its pages
+
+// The reader's callbacks (today the one reader; step A4: the sides' manager)
+export interface OkuyucuServisKancalari {
+  pendingSnapshot: (fileId: string) => PendingRecord | null;    // PendingSaver: the file's record now
+  kayitYazildi: (fileId: string, has: boolean) => void;          // PendingSaver: a record written / removed
+  yukleme: UploaderHooks;                                         // DriveUploader: record, done, status
+  foto: () => FotoEkleyiciBaglam;                                 // FotoEkleyici's context (made once, with the service)
+  yer: () => DriveLocation | null;                                // where the Drive library is (initOkuyucu)
+  ocrYenilendi: (fileId: string) => void;                         // a handwriting record on Drive differed from the device copy
+  temiz: {                                                        // the clean view's reader (temizYaziBagla.ts)
+    sahte: () => TemizSahte | null;
+    boyut: (p: BookPage) => Promise<{ width: number; height: number }>;
+    tercih: () => TemizTercih;
+    degisti: (b: TemizBildirim) => void;
+  };
+}
+
+// Events for the sides (step A4 subscribes; in A2 nobody does, so emitting does nothing)
+export interface OkuyucuOlaylari {
+  dosyaSurumu: { id: string; eski: string; yeni: string };   // an upload moved a file to a new version
+  sayfalarDegisti: { id: string };                            // pages were added at the end of a file
+  kalemDegisti: { id: string };                               // a file's strokes changed
+  kayitDurumu: UploadStatus;                                  // the uploader's status
+}
+type Dinleyici<K extends keyof OkuyucuOlaylari> = (v: OkuyucuOlaylari[K]) => void;
+
+export class OkuyucuServis {
+  // Task 3.7: all page canvases together stay under the device's limit (canvasButcesi.ts)
+  readonly budget = new CanvasBudget(deviceLimits(navigator.maxTouchPoints || 0), setCanvasStats);
+
+  // Task 4.6: the pen model lives while the reader is open (also across tabs / topics)
+  readonly penModel = new PenModel();
+
+  // Task 4.8a: strokes not saved to Drive stay on the device (one net difference per file) and come back
+  // when the file loads again (also in reading mode, also in the sample library).
+  readonly pendingStore = new IdbPendingStore();
+  readonly pendingIds = new Set<string>();   // file ids with a record on the device
+  readonly saver: PendingSaver;
+  readonly erasedFiles = new Set<string>();  // the files the eraser drag going on touched
+  restoreTold = -1;                          // the session the "restored" toast was shown in
+  storeWarned = false;
+
+  // Task 4.8b: upload to Drive. When: pen off, another material / topic, reader closed, 30 s after the last
+  // change, "Kaydet", a file with a record from before opens, back online. Never on pagehide (keepalive
+  // limit): the record stays on the device.
+  readonly uploadDeps: UploadDeps = {
+    drive: drivePdfApi,
+    bytes: async (id, mt, bilgi) => new Uint8Array(await getPdf(id, mt, bilgi)),   // same version cached → no download; bilgi: ?olcum=1
+  };
+  readonly uploader: DriveUploader;
+  saveState: UploadStatus = { tur: 'bos' };
+  lastSaveToast = '';
+
+  // Task 5.8f: adding the photos (fotoEkleme.ts) with the pen's queue and caches (sayfaEklemeOrtami)
+  readonly photoAdder: FotoEkleyici;
+
+  // Task 6.EK-2: the summary addition band
+  readonly ekEklendi = new Set<string>();   // islemIds added this session
+  readonly ekSonra = new Set<string>();     // "Sonra" while this topic is open (asked again when it opens again)
+
+  // Task 5.8g: the newest version of each file this session wrote or created (its bytes are in the PDF cache)
+  readonly latestVersion = new Map<string, string>();
+
+  // Task 6.S-4: page jobs
+  sayfaIsiBaglami: SayfaIsiBaglami | null = null;   // main.ts (setSayfaIsi)
+  readonly sayfaIsiDosyalari = new Set<string>();   // files with a job going
+  readonly bosBilgi = new Map<string, Promise<BosSayfaBilgisi>>();   // file key → can it be written, its blank pages (pdf-lib)
+  surduruluyor = false;                             // the jobs left on the device are being finished
+
+  // file key → its name (for the undo toast when the file is not open now)
+  readonly penFileNames = new Map<string, string>();
+
+  // The pages and their sizes stay in memory while the same book is on the desk (the module's two maps, below).
+  readonly topicCache = topicCache;
+  readonly pageCache = pageCache;
+
+  // main.ts's hooks (setKlasorAcma, setDosyaCop)
+  // Task 6.K6a: whether a missing Uebungen / Oedevler may be made (a signed-in Drive context and a root loaded)
+  klasorAcma: () => { kokId: string } | null = () => null;
+  // Task 6.K6b: whether the open file may go to the trash, and the dialog (ui/copAkisi.ts)
+  dosyaCop: { acik: () => boolean; iste: (d: DosyaCopIstegi) => void } | null = null;
+
+  // Task 6.4c-3: the read handwriting for the search (6.4c-4: for everyone in a Drive library; loaded on the first search)
+  // 6.4e-2: also the clean view's matches; its memory stays when the reader closes (fingerprints per version, the
+  // record KAYIT_OMRU_MS), it goes only on sign-out (okuyucuOturumKapandi)
+  ocrKaynak: Promise<DriveOcrKaynak> | null = null;
+  ocrKaynakHazir: DriveOcrKaynak | null = null;   // the loaded one (the ?olcum=1 line)
+  // Task 6.4e-2: clean handwriting in front of the read photo pages (temizYaziOkuyucu.ts, loaded lazily in a Drive library)
+  temiz: TemizYaziOkuyucu<TemizYazici> | null = null;
+  temizYukleme: Promise<TemizYaziOkuyucu<TemizYazici> | null> | null = null;
+  temizAtlasIzi: () => { nereden: string; ms: number } | null = () => null;   // task 6.4e-2b (?olcum=1)
+
+  private readonly olaylar = new Map<keyof OkuyucuOlaylari, Set<Dinleyici<keyof OkuyucuOlaylari>>>();
+  private bagli = false;
+
+  constructor(private readonly k: OkuyucuServisKancalari) {
+    this.saver = new PendingSaver(this.pendingStore, k.pendingSnapshot, k.kayitYazildi);
+    this.uploader = new DriveUploader(this.uploadDeps, k.yukleme);
+    this.photoAdder = new FotoEkleyici(k.foto());
+  }
+
+  readonly hesapAl = (): string | null => rememberedUser()?.email || null;
+
+  readonly ocrKaynakAl = (): Promise<DriveOcrKaynak> => {
+    if (!this.ocrKaynak) {
+      this.ocrKaynak = import('../ocr/okuyucuOcrKaynak').then(m => this.ocrKaynakHazir = m.driveOcrKaynak(this.k.yer, { hesap: this.hesapAl, yenilendi: this.k.ocrYenilendi }));
+      this.ocrKaynak.catch(e => { this.ocrKaynak = null; console.warn('El yazısı kayıtları yüklenemedi.', e); });
+    }
+    return this.ocrKaynak;
+  };
+
+  readonly temizAl = (): Promise<TemizYaziOkuyucu<TemizYazici> | null> => {
+    this.temizYukleme ??= import('./temizYaziBagla').then(m => {
+      const s = this.k.temiz.sahte();
+      const t = m.temizYaziKur({
+        kaynak: this.ocrKaynakAl,
+        boyut: this.k.temiz.boyut,
+        tercih: this.k.temiz.tercih(),
+        degisti: this.k.temiz.degisti,
+        atlas: { kok: () => this.k.yer()?.rootId ?? null, hesap: this.hesapAl },   // task 6.4e-2b
+        ...(s ? { eslesmeler: s.eslesmeler, yazici: s.yazici } : {}),
+      });
+      this.temizAtlasIzi = () => m.atlasIzi;
+      this.temiz = t;
+      return t;
+    }, e => { this.temizYukleme = null; console.warn('Temiz yazı yüklenemedi; sayfalar orijinal gösteriliyor.', e); return null; });
+    return this.temizYukleme;
+  };
+
+  // The page-wide listeners, bound once (initOkuyucu). The page hides / closes: what changed is written at once
+  // (no 300 ms wait); back online: the reader uploads (cevrimici), the page jobs left go on (sayfaIsleri).
+  dinleyicileriBagla(o: { cevrimici: () => void; sayfaIsleri: () => void }): void {
+    if (this.bagli) return;
+    this.bagli = true;
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.saver.flush(); });
+    addEventListener('pagehide', () => { void this.saver.flush(); });   // no upload here (task 4.8b)
+    addEventListener('online', () => { o.cevrimici(); });
+    addEventListener('online', () => { o.sayfaIsleri(); });
+  }
+
+  abone<K extends keyof OkuyucuOlaylari>(ad: K, f: Dinleyici<K>): () => void {
+    let set = this.olaylar.get(ad);
+    if (!set) { set = new Set(); this.olaylar.set(ad, set); }
+    set.add(f as Dinleyici<keyof OkuyucuOlaylari>);
+    return () => { set.delete(f as Dinleyici<keyof OkuyucuOlaylari>); };
+  }
+
+  yay<K extends keyof OkuyucuOlaylari>(ad: K, v: OkuyucuOlaylari[K]): void {
+    const set = this.olaylar.get(ad);
+    if (set) for (const f of [...set]) (f as Dinleyici<K>)(v);
+  }
+}
+
+let tek: OkuyucuServis | null = null;
+
+// The one service. The first call makes it (with the reader's callbacks); every later call gets the same object.
+export function okuyucuServis(k?: OkuyucuServisKancalari): OkuyucuServis {
+  if (tek) return tek;
+  if (!k) throw new Error('okuyucuServis: ilk çağrı kancalarla yapılır.');   // dil-kontrol: yoksay
+  tek = new OkuyucuServis(k);
+  return tek;
+}

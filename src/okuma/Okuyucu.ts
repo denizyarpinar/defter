@@ -5,10 +5,8 @@ import { agacGecersiz } from '../arama/kitaplikAgaci';
 import { listChildren, SessionExpired } from '../drive/drive';
 import { drivePdfApi, type YuklemeDinleyici } from '../drive/pdfYazici';
 import { penLayerSvg } from '../kalem/cizimKatmani';
-import { IdbPendingStore } from '../kalem/bekleyenDepo';
 import { isEmptyDiff, remainingDiff, type PendingRecord } from '../kalem/bekleyenFark';
-import { PendingSaver } from '../kalem/bekleyenKayit';
-import { PenModel, fileIdOf, versionOf, type Place } from '../kalem/cizimModeli';
+import { fileIdOf, versionOf, type Place } from '../kalem/cizimModeli';
 import { inView, type StrokeView } from '../kalem/cizgi';
 import { dil, t as dilT, type Anahtar } from '../dil';   // 6.5-3: t is a topic in this file
 import { locative } from '../kalem/gecmis';
@@ -16,7 +14,7 @@ import { penLayerMode } from '../kalem/defterNotu';
 import { PenToolbar, strokeStyle } from '../kalem/kalemCubugu';
 import { PenInput } from '../kalem/kalemModu';
 import type { PenViewport } from '../kalem/koordinat';
-import { DriveUploader, type UploadDeps, type UploadStatus, type Uploaded } from '../kalem/pdfKayit';
+import type { UploadStatus, Uploaded } from '../kalem/pdfKayit';
 import { OZET_ADI, type KonuEklemeOrtami, type KonuyaEklendi } from '../defter/konuyaEkle';
 import { ekIsaretleri, ozeteSayfaEkle, SayfaEklemeAgHatasi, SayfaEklemeCakisma, SayfaYazmaYok, type EklenenSayfalar, type EkKaynak, type SilinenYedek } from '../defter/ozeteEkle';
 import { bosSayfaBilgisi, sayfaIziAl, type BosSayfaBilgisi, type Desen, type Yon } from '../defter/bosSayfa';
@@ -31,7 +29,7 @@ import { isKaydet, isler, isleriTemizle, isSil } from './sayfaIsiDepo';
 import { yedekAl, yedekBuda, yedekleriTemizle, yedekSil, yedekYaz } from './silinenSayfaDepo';
 import { bekleyenFotoDepo } from '../defter/bekleyenFoto';
 import type { BekleyenFoto, BekleyenJpeg } from '../defter/bekleyenFotoKayit';
-import { FotoEkleyici } from '../defter/fotoEkleme';
+import type { FotoEkleyiciBaglam } from '../defter/fotoEkleme';
 import { hazirlikAl, hazirlikEkle, mb, olcumAcik, olcumAl, olcumBaslat, olcumBitir, type Olcum } from '../defter/sureOlcum';
 import { bantKarari, ekBantDosyasi, ekAyriAcik, ekOzetAdi, ekSaltOkunur, siradakiEk, type EkKarari } from '../defter/ozetEkBandi';
 import { seritDurumu } from '../defter/fotoEklemeMetin';
@@ -51,18 +49,16 @@ import { bookUnits, usesUnits } from '../model/units';
 import { esc } from '../ui/dom';
 import { bosDurumMetni } from '../ui/icindekilerDurumu';
 import { copDugmesiGorunur, copSonrasiSecim, dosyaCopHedefi, geriGelenSecim, materyallerdenCikar } from '../kitap/dosyaCop';
-import type { DosyaCopIstegi } from '../ui/copAkisi';
 import { bosKonuDurumu, konuKurdelesi, kurdeleSecimi, okumaKaydiYazilsinMi, type BosKonuDurumu } from './bosKonu';
 import { IcindekilerDuzenleyici, type IcindekilerBaglami } from '../ui/icindekilerDuzenle';
 import { fpsCounter } from '../ui/fps';
 import { gorunurAlaniDuzelt } from '../ui/gorunurAlan';
 import { installOkuyucuKaydirma } from '../ui/okuyucuKaydirma';
-import { setCanvasStats } from '../ui/tani';
 import { ST } from '../ui/reader';
 import { toast } from '../ui/toast';
 import { elModuEnabled } from '../kalem/girdi';
 import { errorText } from '../ui/hataKutusu';
-import { CanvasBudget, deviceLimits, shareBudget } from './canvasButcesi';
+import { shareBudget } from './canvasButcesi';
 import { SingleFlight } from './cizimKuyrugu';
 import { getPdf, putPdf } from './pdfOnbellek';
 import { SourceResolver } from './kaynakCoz';
@@ -82,18 +78,17 @@ import { MetinOnbellek } from './metinOnbellek';
 import type { Dikdortgen } from './metinAra';
 import { OkuyucuArama } from './okuyucuArama';
 import { okuyucuDom } from './okuyucuDom';
+import { okuyucuServis, pageCache, topicCache, type Prepared } from './okuyucuServis';
 import { OkumaIzni, okumaGorunur } from '../ocr/okumaIzni';
-import type { DriveOcrKaynak } from '../ocr/okuyucuOcrKaynak';
 import type { OcrKayit } from '../ocr/kayit/sema';
 import { tercihOku, tercihYaz } from '../elYazisi/temizGorunum';
 import type { Stil } from '../elYazisi/basici';
-import type { TemizYazici } from '../elYazisi/temizSayfa';
 import { TemizDugme } from '../ui/temizDugme';
 import { temizIzYaz } from './temizIz';
-import type { TemizBildirim, TemizYaziOkuyucu } from './temizYaziOkuyucu';
+import type { TemizBildirim } from './temizYaziOkuyucu';
 import type { TemizSahte } from './temizSahte';
 import type { BosSayfaSahte, BosSayfaSahteDurum, SahteSecenek } from './bosSayfaSahte';
-import { currentToken, rememberedUser } from '../drive/auth';
+import { currentToken } from '../drive/auth';
 import { PageContent, pageKind } from './sayfaIcerik';
 import { PAD_TOP, canvasSize, currentPage, layoutPages, visibleRange, type Layout } from './sanalListe';
 import { anchorPoint, covers, detailRect, pdfLeft, tapZone, visiblePart, type Rect } from './yakinlastirma';
@@ -131,12 +126,9 @@ interface Mounted {
   yenile?(stil?: boolean): void;   // task 6.4e-2: clean ↔ original changed for this page (stil: the style changed)
 }
 
-interface Prepared { pages: BookPage[]; ratios: number[] }
-
 // The pages and their sizes stay in memory while the same book is on the desk.
 let prepared: { book: Book; folderId: string; pages: BookPage[]; ratios: number[] } | null = null;   // surum 1
-const topicCache = new Map<string, Promise<TopicMaterials | null>>();   // surum 2: folder|klasor → materials
-const pageCache = new Map<string, Prepared>();                          // surum 2: file id + version → its pages
+// surum 2: the topic and page caches (topicCache, pageCache) are the service module's (A2, okuyucuServis.ts)
 let resolver: { folderId: string; r: SourceResolver } | null = null;
 
 // surum 2: the open topic and what is shown of it
@@ -176,22 +168,10 @@ let arama: OkuyucuArama;                  // task 6.3c: the search bar
 // 6.4e-2: also the clean view's matches, loaded when a topic opens; its memory stays when the reader closes
 // (fingerprints per version, the record KAYIT_OMRU_MS), it goes only on sign-out (okuyucuOturumKapandi)
 // 6.4e-2b: the last records and the atlas also on the device per account (shown at once, Drive read behind)
-let ocrKaynak: Promise<DriveOcrKaynak> | null = null;
-let ocrKaynakHazir: DriveOcrKaynak | null = null;   // the loaded one (the ?olcum=1 line)
-const hesapAl = (): string | null => rememberedUser()?.email || null;
-function ocrKaynakAl(): Promise<DriveOcrKaynak> {
-  if (!ocrKaynak) {
-    ocrKaynak = import('../ocr/okuyucuOcrKaynak').then(m => ocrKaynakHazir = m.driveOcrKaynak(driveLocation, { hesap: hesapAl, yenilendi: temizKayitYenilendi }));
-    ocrKaynak.catch(e => { ocrKaynak = null; console.warn('El yazısı kayıtları yüklenemedi.', e); });
-  }
-  return ocrKaynak;
-}
+// A2: the record loader (servis.ocrKaynakAl) is in the service
 // Task 6.4e-2: clean handwriting in front of the read photo pages (temizYaziOkuyucu.ts, loaded lazily in a Drive
-// library); the button and its style popover (ui/temizDugme.ts); the choice per device (temizGorunum.ts)
-let temiz: TemizYaziOkuyucu<TemizYazici> | null = null;
-let temizYukleme: Promise<TemizYaziOkuyucu<TemizYazici> | null> | null = null;
+// library: servis.temizAl, A2); the button and its style popover (ui/temizDugme.ts); the choice per device (temizGorunum.ts)
 let temizSahte: TemizSahte | null = null;   // dev only (temizSahte.ts)
-let temizAtlasIzi: () => { nereden: string; ms: number } | null = () => null;   // task 6.4e-2b (?olcum=1)
 let temizTercih = tercihOku(() => localStorage);
 let temizDugme: TemizDugme;
 let temizT0 = 0;            // the list came on screen (performance.now); 0: measured / nothing to measure
@@ -220,12 +200,10 @@ let konusuz = false;
 // Task 6.K6a: the open topic has no materials (topic.kind null): its buttons and text (bosKonu.ts)
 let bosDurum: BosKonuDurumu | null = null;
 // Task 6.K6a: main.ts tells whether a missing Uebungen / Oedevler may be made (a signed-in Drive context and a root loaded)
-let klasorAcma: () => { kokId: string } | null = () => null;
-export function setKlasorAcma(f: () => { kokId: string } | null): void { klasorAcma = f; }
+export function setKlasorAcma(f: () => { kokId: string } | null): void { servis.klasorAcma = f; }
 // Task 6.K6b: main.ts tells whether the open file may go to the trash (a root loaded, a signed-in Drive library)
 // and runs the dialog (ui/copAkisi.ts)
-let dosyaCop: { acik: () => boolean; iste: (d: DosyaCopIstegi) => void } | null = null;
-export function setDosyaCop(d: typeof dosyaCop): void { dosyaCop = d; if (open) renderBar(); }
+export function setDosyaCop(d: typeof servis.dosyaCop): void { servis.dosyaCop = d; if (open) renderBar(); }
 
 export function setIcindekilerBaglami(b: IcindekilerBaglami | null): void {
   icBirak?.();
@@ -278,47 +256,45 @@ function konuGittiyse(): boolean {
 
 // Task 6.K5b: files with pen strokes not in Drive yet (on the device, and in the open reader's memory)
 export async function bekleyenKalemIdleri(): Promise<string[]> {
-  return [...new Set([...await pendingStore.listIds(), ...penModel.dirtyFileIds()])];
+  return [...new Set([...await servis.pendingStore.listIds(), ...servis.penModel.dirtyFileIds()])];
 }
 
 // PDF pages are drawn one at a time (iPad memory), the one nearest the current page first.
 const queue = new Map<number, () => Promise<void>>();
 
-// Task 3.7: all page canvases together stay under the device's limit (canvasButcesi.ts);
+// Two books, step A2: the shared parts (pen model, device records, Drive queue, canvas budget, caches, …) are one
+// service (okuyucuServis.ts), made here, where they were made before, with this reader's callbacks.
+const servis = okuyucuServis({
+  pendingSnapshot,
+  kayitYazildi: (id, has) => {
+    if (!servis.pendingStore.ok) { warnStore(); return; }
+    if (has) servis.pendingIds.add(id); else servis.pendingIds.delete(id);
+    renderTools();
+  },
+  yukleme: { record: uploadSource, done: fileUploaded, status: uploadStatus },
+  foto: fotoEkleyiciBaglami,
+  yer: () => driveLocation(),
+  ocrYenilendi: temizKayitYenilendi,
+  temiz: {
+    sahte: () => temizSahte,
+    boyut: p => { if (!content) throw new Error('Okuyucu kapalı.'); return content.viewport(p); },   // dil-kontrol: yoksay
+    tercih: () => temizTercih,
+    degisti: temizGeldi,
+  },
+});
+
+// Task 3.7: all page canvases together stay under the device's limit (canvasButcesi.ts, servis.budget);
 // at most one drawing per page at a time (a new one cancels the old one).
-const budget = new CanvasBudget(deviceLimits(navigator.maxTouchPoints || 0), setCanvasStats);
 const renders = new SingleFlight<number>();
 let drawing = false;
 
-// Task 4.6: pen mode. The model lives while the reader is open (also across tabs / topics).
+// Task 4.6: pen mode. The model (servis.penModel) lives while the reader is open (also across tabs / topics).
 let penOn = false;
-const penModel = new PenModel();
 let pen: PenInput;
 let toolbar: PenToolbar;
 
-// Task 4.8a: strokes not saved to Drive stay on the device (one net difference per file) and come back
-// when the file loads again (also in reading mode, also in the sample library).
-const pendingStore = new IdbPendingStore();
-const pendingIds = new Set<string>();   // file ids with a record on the device
-const saver = new PendingSaver(pendingStore, pendingSnapshot, (id, has) => {
-  if (!pendingStore.ok) { warnStore(); return; }
-  if (has) pendingIds.add(id); else pendingIds.delete(id);
-  renderTools();
-});
-const erasedFiles = new Set<string>();  // the files the eraser drag going on touched
-let restoreTold = -1;                   // the session the "restored" toast was shown in
-let storeWarned = false;
-
-// Task 4.8b: upload to Drive. When: pen off, another material / topic, reader closed, 30 s after the last
-// change, "Kaydet", a file with a record from before opens, back online. Never on pagehide (keepalive
-// limit): the record stays on the device.
-const uploadDeps: UploadDeps = {
-  drive: drivePdfApi,
-  bytes: async (id, mt, bilgi) => new Uint8Array(await getPdf(id, mt, bilgi)),   // same version cached → no download; bilgi: ?olcum=1
-};
-const uploader = new DriveUploader(uploadDeps, { record: uploadSource, done: fileUploaded, status: uploadStatus });
-let saveState: UploadStatus = { tur: 'bos' };
-let lastSaveToast = '';
+// Task 4.8a / 4.8b: the device records (servis.pendingStore, servis.saver) and the Drive upload (servis.uploader)
+// are in the service.
 
 export const isOkuyucuOpen = () => open;
 
@@ -333,10 +309,10 @@ export function okuyucuKonumu(): { kitapId: string; unit: number; topic: number;
 }
 
 // Task 6.5-1: before the language change's reload: the pen's records to the device now (they go to Drive after the reload)
-export const kalemKaydiCihazaYaz = (): Promise<void> => saver.flush();
+export const kalemKaydiCihazaYaz = (): Promise<void> => servis.saver.flush();
 
 // Task 6.5-1: a pen upload going on, or strokes not on their way yet (the language button waits)
-export const kalemYuklemeSuruyor = (): boolean => uploader.busy || penModel.dirtyFileIds().length > 0;
+export const kalemYuklemeSuruyor = (): boolean => servis.uploader.busy || servis.penModel.dirtyFileIds().length > 0;
 
 // Task 6.3c: search the open reader's material (6.3e: from the library search). Resolves with the number of matches.
 export function okuyucuAra(q: string, o: { ilkEslesmeyeGit?: boolean } = {}): Promise<number> {
@@ -361,7 +337,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     void import('./metinAraDene').then(m => m.installMetinAra(() => open && metin && pages.length ? { pages, metin } : null));
     // task 6.4e-2: window.defterTemizSahte({...}) shows the clean view without Drive (screenshots)
     void import('./temizSahte').then(m => m.installTemizSahte(s => {
-      temizSahte = s; temiz = null; temizYukleme = null;
+      temizSahte = s; servis.temiz = null; servis.temizYukleme = null;
       if (!s) { temizDugmesi(); temizYenile(); }
       temizDegerlendir();
     }));
@@ -403,7 +379,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     // task 6.4c-3/4: the read handwriting too (Drive library only; the module on the first search)
     elYazisi: (p: BookPage[], metinsiz: number[]) => {
       if (isSampleId(folder) || !driveLocation()) return Promise.resolve(null);
-      return ocrKaynakAl().then(k => k.ara(p, metinsiz), () => null);
+      return servis.ocrKaynakAl().then(k => k.ara(p, metinsiz), () => null);
     },
     okumaVar: () => okumaIzni.simdi(),
   });
@@ -415,11 +391,14 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   }, { passive: true });
   // capture + stop: Esc must close only the reader, not the book behind it
   // the page hides / closes: what changed is written at once (no 300 ms wait)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void saver.flush(); });
-  addEventListener('pagehide', () => { void saver.flush(); });   // no upload here (task 4.8b)
-  addEventListener('online', () => { if (open) uploadNow(); });
-  void pendingStore.listIds().then(ids => {
-    for (const id of ids) pendingIds.add(id);
+  // A2: bound once by the service (visibilitychange / pagehide: servis.saver.flush(), no upload on pagehide, task 4.8b;
+  // online: the pen's upload, then the page jobs left, in this order as before)
+  servis.dinleyicileriBagla({
+    cevrimici: () => { if (open) uploadNow(); },
+    sayfaIsleri: () => { void sayfaIsleriniSurdur(); },
+  });
+  void servis.pendingStore.listIds().then(ids => {
+    for (const id of ids) servis.pendingIds.add(id);
     // the reader opened before the list came: its pages look again
     if (open && ids.length) for (const m of mounted.values()) m.layer?.();
   });
@@ -568,11 +547,11 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     yapistir: (h, d, hepsi) => { void yapistirBasla(h, d, hepsi); },
     geriAl: h => { void yapistirGeriAlBasla(h); },
   });
-  addEventListener('online', () => { void sayfaIsleriniSurdur(); });
+  // (online → sayfaIsleriniSurdur: bound with the service's listeners above, A2)
   pen = new PenInput([scroller, area], {
     pageAtPoint: (x, y) => {
       for (const [i, m] of mounted) {
-        if (!m.box || !m.vp || !m.pdf || penModel.state(fileKey(m.pdf)) !== 'hazir' || sayfaIsiDosyalari.has(m.pdf.dosyaId!) || ekSaltOkunur(m.pdf.ad)) continue;   // 6.S-4, 6.EK-2
+        if (!m.box || !m.vp || !m.pdf || servis.penModel.state(fileKey(m.pdf)) !== 'hazir' || servis.sayfaIsiDosyalari.has(m.pdf.dosyaId!) || ekSaltOkunur(m.pdf.ad)) continue;   // 6.S-4, 6.EK-2
         const r = m.box.getBoundingClientRect();
         if (r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { box: m.box, page: { index: i, viewport: m.vp } };
       }
@@ -580,7 +559,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     },
     pageAt: box => {
       for (const [i, m] of mounted) {
-        if (m.box === box && m.vp && m.pdf && penModel.state(fileKey(m.pdf)) === 'hazir' && !sayfaIsiDosyalari.has(m.pdf.dosyaId!) && !ekSaltOkunur(m.pdf.ad)) return { index: i, viewport: m.vp };
+        if (m.box === box && m.vp && m.pdf && servis.penModel.state(fileKey(m.pdf)) === 'hazir' && !servis.sayfaIsiDosyalari.has(m.pdf.dosyaId!) && !ekSaltOkunur(m.pdf.ad)) return { index: i, viewport: m.vp };
       }
       return null;
     },
@@ -589,7 +568,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     add: (pg, s) => {
       const p = pages[pg.index];
       if (!p?.pdfSayfa) return;
-      penModel.add(fileKey(p), p.pdfSayfa - 1, inView(s, sayfaGorunumu(pg.index)));   // task 6.4e-4: the page's view
+      servis.penModel.add(fileKey(p), p.pdfSayfa - 1, inView(s, sayfaGorunumu(pg.index)));   // task 6.4e-4: the page's view
       changed(p.dosyaId!);
       mounted.get(pg.index)?.layer?.();
       renderTools();
@@ -597,17 +576,17 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     erase: (pg, from, to, r) => {
       const p = pages[pg.index];
       if (!p?.pdfSayfa) return;
-      if (penModel.eraseAt(fileKey(p), p.pdfSayfa - 1, from, to, r, sayfaGorunumu(pg.index))) { erasedFiles.add(p.dosyaId!); relayer(fileKey(p), p.pdfSayfa - 1); }
+      if (servis.penModel.eraseAt(fileKey(p), p.pdfSayfa - 1, from, to, r, sayfaGorunumu(pg.index))) { servis.erasedFiles.add(p.dosyaId!); relayer(fileKey(p), p.pdfSayfa - 1); }
     },
     eraseEnd: () => {
-      penModel.eraseEnd();
-      for (const id of erasedFiles) changed(id);
-      erasedFiles.clear();
+      servis.penModel.eraseEnd();
+      for (const id of servis.erasedFiles) changed(id);
+      servis.erasedFiles.clear();
       renderTools();
     },
     eraseCancel: () => {
-      erasedFiles.clear();
-      for (const c of penModel.eraseCancel()) relayer(c.key, c.page);
+      servis.erasedFiles.clear();
+      for (const c of servis.penModel.eraseCancel()) relayer(c.key, c.page);
       renderTools();
     },
     penSeen: () => { parmakSinifi(); renderTools(); },
@@ -741,7 +720,7 @@ function recordReading(cur: number, shown: number[]): void {
   const seen = (i: number) => shown.includes(i) || (atEnd && i === pages.length - 1);
   if (topic) {
     if (!okumaKaydiYazilsinMi(topic.kind)) return;   // task 6.K6a: no material, nothing written
-    if (p.dosyaId && sayfaIsiDosyalari.has(p.dosyaId)) return;   // task 6.S-4: its page numbers are changing
+    if (p.dosyaId && servis.sayfaIsiDosyalari.has(p.dosyaId)) return;   // task 6.S-4: its page numbers are changing
     if (p.ad && p.pdfSayfa) {
       markTopicPage(b, current.unit, current.topic, topic.kind, { dosya: p.ad, sayfa: p.pdfSayfa });
       if (topic.kind) sonOkunan = { kind: topic.kind, dosya: p.ad, sayfa: p.pdfSayfa };
@@ -1047,7 +1026,7 @@ async function openTopic(unit: number, topicIndex: number, resume?: Resume): Pro
   topic = null;
   photoBox.seritGoster(null);
   photoBox.ekSeritGoster(null);   // task 6.EK-2
-  ekSonra.clear();
+  servis.ekSonra.clear();
   zoom.reset();
   releaseAll();
   clearPages();
@@ -1179,23 +1158,7 @@ function okuDugmesi(): void {
 
 const temizDrive = () => !!temizSahte || (!isSampleId(folder) && !!driveLocation());
 
-function temizAl(): Promise<TemizYaziOkuyucu<TemizYazici> | null> {
-  temizYukleme ??= import('./temizYaziBagla').then(m => {
-    const s = temizSahte;
-    const t = m.temizYaziKur({
-      kaynak: ocrKaynakAl,
-      boyut: p => { if (!content) throw new Error('Okuyucu kapalı.'); return content.viewport(p); },   // dil-kontrol: yoksay
-      tercih: temizTercih,
-      degisti: temizGeldi,
-      atlas: { kok: () => driveLocation()?.rootId ?? null, hesap: hesapAl },   // task 6.4e-2b
-      ...(s ? { eslesmeler: s.eslesmeler, yazici: s.yazici } : {}),
-    });
-    temizAtlasIzi = () => m.atlasIzi;
-    temiz = t;
-    return t;
-  }, e => { temizYukleme = null; console.warn('Temiz yazı yüklenemedi; sayfalar orijinal gösteriliyor.', e); return null; });
-  return temizYukleme;
-}
+// (the loader, temizAl, is in the service since A2: servis.temizAl; its callbacks are this reader's, see `servis`)
 
 // The list on screen (a topic, a material, pages added) or a page read: its read pages are looked up behind the
 // drawing (the pages are drawn as always; the answer redraws only the pages that change, temizGeldi)
@@ -1203,13 +1166,13 @@ function temizDegerlendir(): void {
   if (!open || !topic || !pages.length || !temizDrive()) { temizDugmesi(); return; }
   temizT0 = performance.now();
   const list = pages;
-  void temizAl().then(t => t?.degerlendir(list));
+  void servis.temizAl().then(t => t?.degerlendir(list));
 }
 
 function temizGeldi(b: TemizBildirim): void {
   if (!open) return;
   temizEslesmeMs = b.eslesme ?? b.sure;
-  if (!b.eslesen || !temiz?.etkin) temizT0 = 0;
+  if (!b.eslesen || !servis.temiz?.etkin) temizT0 = 0;
   temizDugmesi();
   temizYenile();
   renderTools();   // task 6.4e-4: undo / redo follow the views the pages show
@@ -1222,7 +1185,7 @@ function temizYenile(stil = false): void {
 
 function temizDugmesi(): void {
   if (!temizDugme) return;
-  const t = temiz;
+  const t = servis.temiz;
   temizDugme.goster({
     gorunur: open && !!topic && !!t && t.gorunur(temizDrive()),
     basili: !!t?.etkin, sayac: t?.sayac() ?? { okunmus: 0, fotograf: 0 }, stil: temizTercih.stil,
@@ -1234,7 +1197,7 @@ function temizTercihDegisti(t: typeof temizTercih): void {
   temizTercih = t;
   tercihYaz(() => localStorage, t);   // not saved (private window): it still holds for this page
   temizT0 = 0;
-  if (temiz) temiz.tercih = { ...t };
+  if (servis.temiz) servis.temiz.tercih = { ...t };
   temizDugmesi();
   temizYenile(stil);
   renderTools();   // task 6.4e-4
@@ -1243,7 +1206,7 @@ function temizTercihDegisti(t: typeof temizTercih): void {
 // Task 6.4e-4: the view a page of the list shows now (a read page in clean handwriting: temiz). Its pen layer
 // shows that view's strokes, a new stroke on it gets that view, the eraser and undo take only those.
 function sayfaGorunumu(i: number): StrokeView {
-  return temiz?.sayfa(pages, i) ? 'temiz' : 'orijinal';
+  return servis.temiz?.sayfa(pages, i) ? 'temiz' : 'orijinal';
 }
 
 // … of a file's page (a file not open now: the original)
@@ -1255,7 +1218,7 @@ function yerGorunumu(c: Place): StrokeView {
 // "El yazısını oku" saved a page, "Temiz yazıya çevir" ended: the file's record is read again and the open list
 // looked at again (300 ms together), so the page turns clean without reopening
 function temizOkundu(fileId: string): void {
-  void ocrKaynak?.then(k => k.unut(fileId), () => {});
+  void servis.ocrKaynak?.then(k => k.unut(fileId), () => {});
   clearTimeout(temizOkunduZaman);
   temizOkunduZaman = window.setTimeout(() => { if (open && pages.some(p => p.dosyaId === fileId)) temizDegerlendir(); }, 300);
 }
@@ -1263,7 +1226,7 @@ function temizOkundu(fileId: string): void {
 // Task 6.4e-3: a hand correction written: the record into memory and the device copy (not unut: that would
 // delete the copy and wait for Drive), then the clean view looks again at once
 async function temizDuzeltildi(fileId: string, kayit: OcrKayit): Promise<void> {
-  const k = await ocrKaynakAl();
+  const k = await servis.ocrKaynakAl();
   await k.guncelle(fileId, kayit);
   clearTimeout(temizOkunduZaman);
   if (open && pages.some(p => p.dosyaId === fileId)) temizDegerlendir();
@@ -1278,10 +1241,10 @@ function temizKayitYenilendi(fileId: string): void {
 // The first clean page on screen after the list came: the time (?olcum=1 box, console in dev / ?olcum=1)
 // 6.4e-2b: with the parts: the record (memory / device / Drive) and the atlas of the session (device / Drive)
 function temizOlc(): void {
-  if (!temizT0 || !temiz) return;
-  const ms = Math.round(performance.now() - temizT0), s = temiz.sayac();
+  if (!temizT0 || !servis.temiz) return;
+  const ms = Math.round(performance.now() - temizT0), s = servis.temiz.sayac();
   temizT0 = 0;
-  const k = ocrKaynakHazir?.kayitIzi(), a = temizAtlasIzi();
+  const k = servis.ocrKaynakHazir?.kayitIzi(), a = servis.temizAtlasIzi();
   const ad = { bellek: 'bellek', cihaz: 'cihaz', drive: 'Drive' } as Record<string, string>;
   const iz = `açılış → temiz ${ms} ms · eşleşme ${temizEslesmeMs} ms`   // dil-kontrol: yoksay
     + (k ? ` · kayıt ${k.ms} (${ad[k.kaynak]})` : '') + (a ? ` · atlas ${a.ms} (${ad[a.nereden]})` : '')   // dil-kontrol: yoksay
@@ -1292,14 +1255,14 @@ function temizOlc(): void {
 
 // Sign-out (main.ts): the records, fingerprints and the atlas are asked again for the next account
 export function okuyucuOturumKapandi(): void {
-  const k = ocrKaynak;
-  ocrKaynak = null;
-  ocrKaynakHazir = null;
+  const k = servis.ocrKaynak;
+  servis.ocrKaynak = null;
+  servis.ocrKaynakHazir = null;
   void k?.then(x => x.temizle(), () => {});
-  temiz?.oturumDegisti();
-  if (temizYukleme) void import('./temizYaziBagla').then(m => m.atlasBellekTemizle());
+  servis.temiz?.oturumDegisti();
+  if (servis.temizYukleme) void import('./temizYaziBagla').then(m => m.atlasBellekTemizle());
   void import('./temizDepo').then(m => m.depoTemizle());   // task 6.4e-2b: the device copies of records and atlas
-  bosBilgi.clear();
+  servis.bosBilgi.clear();
   void isleriTemizle();   // task 6.S-4: another account must not run them
   void yedekleriTemizle();   // task 6.S-4d: nor see its deleted pages
   sonSilinen = null;
@@ -1341,7 +1304,7 @@ function renderBar(): void {
   temizDugmesi();   // task 6.4e-2
   sayfaEkleDugmesi();   // task 6.S-4
   dom.cop.hidden = !copDugmesiGorunur({
-    kilitAcik: !!dosyaCop?.acik(), drive: !isSampleId(folder) && !!driveLocation(),
+    kilitAcik: !!servis.dosyaCop?.acik(), drive: !isSampleId(folder) && !!driveLocation(),
     surum2: !!book && usesUnits(book) && book.hasJson && book.surum >= 2, materyal: t.kind !== null, kalem: penOn
   });
   const list = t.kind !== null && secimliTur(t.kind, t.materials) ? t.materials[t.kind] : null;
@@ -1384,7 +1347,7 @@ function openPhotoPanel(files: File[]): void {
       const b = book;
       if (!driveLocation() || !b) throw new SayfaYazmaYok();
       const konuKlasorId = await topicFolderId(t);
-      await photoAdder.baslat({ kitapAdi: b.id, konuKlasorId, konuBaslik: t.title, hedefFileId: hedef?.id, hedefAd: hedef?.name ?? OZET_ADI, jpegler }, basildi);
+      await servis.photoAdder.baslat({ kitapAdi: b.id, konuKlasorId, konuBaslik: t.title, hedefFileId: hedef?.id, hedefAd: hedef?.name ?? OZET_ADI, jpegler }, basildi);
     }
   };
   import('../ui/fotoPanel').then(m => m.acFotoPanel(ctx, files)).catch(e => { console.warn(e); toast(teshisli(dilT('okuyucu.fotoPaneliAcilamadi'), e)); });
@@ -1472,7 +1435,7 @@ function openFilePanel(t: OpenTopic, kaynak: DosyaPanelKaynak): void {
     acikSekme: t.kind,
     odakDosyaId: pages.length ? pages[focusPage()]?.dosyaId ?? null : null,   // task 6.S-3: which summary file
     ornek: isSampleId(folder),
-    klasorAcabilir: !isSampleId(folder) && !!driveLocation() && !!klasorAcma(),
+    klasorAcabilir: !isSampleId(folder) && !!driveLocation() && !!servis.klasorAcma(),
     klasorler: async () => {
       if (isSampleId(folder) || !driveLocation()) return null;
       try {
@@ -1522,7 +1485,7 @@ function dosyaEklemeOrtami(t: OpenTopic, om?: Olcum): DosyaEklemeOrtami {
 // Task 6.K6a: the topic's missing Uebungen / Oedevler (drive/altKlasorAc.ts, lazy); the lock asked again at "Ekle"
 async function altKlasoruAc(t: OpenTopic, konuId: string, klasor: AltKlasor, islemId: string): Promise<string> {
   const m = await import('../drive/altKlasorAc');
-  const kilit = isSampleId(folder) || !driveLocation() ? null : klasorAcma();
+  const kilit = isSampleId(folder) || !driveLocation() ? null : servis.klasorAcma();
   return m.altKlasorAc(await m.driveAltKlasorApi(), { konuId, konuYolu: t.klasor, kitapKlasorId: folder, kokId: kilit?.kokId ?? '', klasor, islemId }, { kilitAcik: !!kilit });
 }
 
@@ -1533,29 +1496,32 @@ let fileMeasureId: string | null = null;
 
 // Task 5.8f: adding the photos (fotoEkleme.ts) with the pen's queue and caches (sayfaEklemeOrtami).
 // The result is a toast; an error a card under the material bar (or a toast when the reader is closed).
-const photoAdder = new FotoEkleyici({
-  depo: bekleyenFotoDepo,
-  ortam: () => ({ yer: driveLocation(), dosyaDrive: drivePdfOlusturApi, olusturDrive: drivePdfOlusturApi, ...sayfaEklemeOrtami() }),
-  ui: {
-    durum: m => photoBox?.durum(m),
-    basari: (k, m, r) => { agacGecersiz(); photoBox?.kartKaldir(k.islemId); void afterAdding(k, m, r); },
-    hata: (k, m) => {
-      if (open && photoBox) photoBox.kartGoster(k.islemId, m, () => photoAdder.sirayaKoy(k));
-      else toast(m);
+// A2: the adder is servis.photoAdder; this is its context (asked once, when the service is made)
+function fotoEkleyiciBaglami(): FotoEkleyiciBaglam {
+  return {
+    depo: bekleyenFotoDepo,
+    ortam: () => ({ yer: driveLocation(), dosyaDrive: drivePdfOlusturApi, olusturDrive: drivePdfOlusturApi, ...sayfaEklemeOrtami() }),
+    ui: {
+      durum: m => photoBox?.durum(m),
+      basari: (k, m, r) => { agacGecersiz(); photoBox?.kartKaldir(k.islemId); void afterAdding(k, m, r); },
+      hata: (k, m) => {
+        if (open && photoBox) photoBox.kartGoster(k.islemId, m, () => servis.photoAdder.sirayaKoy(k));
+        else toast(m);
+      },
     },
-  },
-  // task 6.4c-2: "Temiz yazıya çevir" photos are read once they are on Drive (lazy, never undoes the adding;
-  // 6.4c-4: only while api/oku says acik)
-  bitti: (k, r) => {
-    if (!k.jpegler.some(j => j.temizYazi)) return;
-    // task 6.4e-2: read → the open reader shows them in clean handwriting at once
-    return okumaIzni.acik().then(a => a ? import('../ocr/fotoOkumaBagla').then(m => m.fotoOku(k, r, driveLocation()))
-      .then(x => { temizOkundu(r.fileId); return x; }) : undefined);
-  },
-});
+    // task 6.4c-2: "Temiz yazıya çevir" photos are read once they are on Drive (lazy, never undoes the adding;
+    // 6.4c-4: only while api/oku says acik)
+    bitti: (k, r) => {
+      if (!k.jpegler.some(j => j.temizYazi)) return;
+      // task 6.4e-2: read → the open reader shows them in clean handwriting at once
+      return okumaIzni.acik().then(a => a ? import('../ocr/fotoOkumaBagla').then(m => m.fotoOku(k, r, driveLocation()))
+        .then(x => { temizOkundu(r.fileId); return x; }) : undefined);
+    },
+  };
+}
 
 // Task 6.2e-2: photos still going to Drive (main.ts: the beforeunload warning)
-export const fotoYuklemeSuruyor = (): boolean => photoAdder.calisanlar().size > 0;
+export const fotoYuklemeSuruyor = (): boolean => servis.photoAdder.calisanlar().size > 0;
 
 // The open topic's folder id. A completed background fix can have cleared the resolver since opening.
 async function topicFolderId(t: OpenTopic): Promise<string> {
@@ -1581,10 +1547,10 @@ async function photoStrip(t: OpenTopic): Promise<void> {
     return;
   }
   if (topic !== t || !open) return;
-  const d = seritDurumu(ks, photoAdder.calisanlar(), photoBox.kartliIdler());
+  const d = seritDurumu(ks, servis.photoAdder.calisanlar(), photoBox.kartliIdler());
   photoBox.seritGoster(d.goster ? {
     metin: d.metin,
-    simdi: () => { photoBox.seritGoster(null); for (const k of d.kayitlar) photoAdder.sirayaKoy(k); },
+    simdi: () => { photoBox.seritGoster(null); for (const k of d.kayitlar) servis.photoAdder.sirayaKoy(k); },
     sonra: () => photoBox.seritGoster(null),
   } : null);
 }
@@ -1593,8 +1559,7 @@ async function photoStrip(t: OpenTopic): Promise<void> {
 // Another tool's ozet-ek*.pdf: its pages go at the end of the summary with a fixed islemId ("Dosya ekle" → Özet's
 // way, 6.S-3). "Added?" = the summary's /DefterEkId marks, so every device knows; the addition is never written to.
 
-const ekEklendi = new Set<string>();   // islemIds added this session
-const ekSonra = new Set<string>();     // "Sonra" while this topic is open (asked again when it opens again)
+// (servis.ekEklendi: islemIds added this session; servis.ekSonra: "Sonra" while this topic is open, A2)
 let ekDurum: { t: OpenTopic; islemId: string; yuzde: number | null; hata: string | null; calisiyor: boolean; ayri: boolean } | null = null;
 let ekSahteAktif: EkSahte | null = null;   // dev only (ekSahte.ts)
 let ekBakilanOturum = -1;                 // the list (session) the band was checked for
@@ -1645,7 +1610,7 @@ async function ekBandi(t: OpenTopic): Promise<void> {
     if (!gecerli()) return;
     const k = siradakiEk(bantKarari({
       ayri: ekAyriAcik(), dosyalar, ekler, ozetVarMi: ozet.length > 0, yazmaVar: drive, ornek: !s && isSampleId(folder), isaretler,
-      sonraDenilenler: new Set([...ekSonra, ...ekEklendi]),
+      sonraDenilenler: new Set([...servis.ekSonra, ...servis.ekEklendi]),
     }));
     if (k) ekSeridiCiz(t, k, hedef, neden);
     else photoBox.ekSeritGoster(null);
@@ -1691,7 +1656,7 @@ function ekSeridiCiz(t: OpenTopic, k: EkKarari, hedef: DriveFile, neden: string 
     ayri: ekAyriAcik() && k.durum !== 'ozetYok' && !d?.hata ? () => { void ekEkle(t, k, hedef, neden, true); } : null,
     ekle: k.durum === 'yazilamaz' && !(d?.hata && d.ayri) ? null : () => { void ekEkle(t, k, hedef, neden, d?.hata ? d.ayri : false); },
     sonra: () => {
-      ekSonra.add(k.islemId);
+      servis.ekSonra.add(k.islemId);
       if (ekDurum?.islemId === k.islemId) ekDurum = null;
       void ekBandi(t);
     },
@@ -1724,7 +1689,7 @@ async function ekEkle(t: OpenTopic, k: EkKarari, hedef: DriveFile, neden: string
         ?? ekOzetAdi(k.file.name, files.filter(f => f.klasorId !== konu && /\.pdf$/i.test(f.name)).map(f => f.name)) : k.file.name;
       r = await konuyaDosyaEkle({ konu, hedef: target, ad, bytes: new Uint8Array(bytes), islemId: k.islemId }, dosyaEklemeOrtami(t), { yukleme });
     }
-    ekEklendi.add(k.islemId);
+    servis.ekEklendi.add(k.islemId);
     if (ekDurum === d) ekDurum = null;
     if (ekAyriAcik() && open && topic === t) photoBox.ekSeritGoster(null);
     if (r) { agacGecersiz(); await afterFileAdded(t, target, r, target === 'yeniOzet' || target === 'ozet'); }
@@ -1742,8 +1707,7 @@ async function ekEkle(t: OpenTopic, k: EkKarari, hedef: DriveFile, neden: string
 
 // ---- task 5.8g: the open reader after an adding (decisions: eklemeYenileme.ts) ----
 
-// The newest version of each file this session wrote or created (its bytes are in the PDF cache)
-const latestVersion = new Map<string, string>();
+// The newest version of each file this session wrote or created (its bytes are in the PDF cache): servis.latestVersion (A2)
 
 // The adding worked: toast (+ "Göster"); the open topic's page list or tabs follow at once.
 // Reader closed / another topic open: only the toast.
@@ -1785,25 +1749,25 @@ function pagesShown(t: OpenTopic | null, same: boolean, r: EklemeSonucu, metin: 
 // (unsaved strokes stay; the old pages keep their numbers, so the strokes stay on their pages).
 function refreshList(t: OpenTopic, fileId: string, total: number): Promise<void> {
   const still = () => open && topic === t && !!content;
-  return uploader.sirada(fileId, async () => {
-    const newMt = latestVersion.get(fileId);
+  return servis.uploader.sirada(fileId, async () => {
+    const newMt = servis.latestVersion.get(fileId);
     const shown = pages.find(p => p.dosyaId === fileId && pageKind(p) === 'pdf');
     if (!still() || !newMt || !shown?.modifiedTime) return;
     const oldMt = shown.modifiedTime, c = content!;
     const oldKey = `${fileId}@${oldMt}`, newKey = `${fileId}@${newMt}`;
     if (oldMt !== newMt) {
       // the pen model, when loaded: the strokes in the new version (from the cache, no download)
-      if (penModel.state(oldKey) === 'yukleniyor') await penModel.ensure(oldKey, () => Promise.reject(new Error('—')));
-      const inFile = penModel.state(oldKey) === 'hazir' ? await readDefterStrokes(new Uint8Array(await getPdf(fileId, newMt))) : null;
+      if (servis.penModel.state(oldKey) === 'yukleniyor') await servis.penModel.ensure(oldKey, () => Promise.reject(new Error('—')));
+      const inFile = servis.penModel.state(oldKey) === 'hazir' ? await readDefterStrokes(new Uint8Array(await getPdf(fileId, newMt))) : null;
       if (!still() || pages.find(p => p.dosyaId === fileId)?.modifiedTime !== oldMt) return;
       // one step, no await: the model, the pages and the caches move together (the pdf.js document: pagesAdded)
-      if (inFile) penModel.rebase(oldKey, newKey, inFile, penModel.diff(oldKey));
+      if (inFile) servis.penModel.rebase(oldKey, newKey, inFile, servis.penModel.diff(oldKey));
       moveVersion(fileId, oldMt, newMt);
       for (const list of Object.values(t.materials)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === fileId) f.modifiedTime = newMt;
       if (inFile) {
         for (const m of mounted.values()) if (m.pdf && fileKey(m.pdf) === newKey) m.layer?.();
-        saver.changed(fileId);   // the device's record follows the new version
-        void saver.flush();
+        servis.saver.changed(fileId);   // the device's record follows the new version
+        void servis.saver.flush();
       }
     }
     // the new pages and their sizes
@@ -1887,7 +1851,7 @@ function showAdded(t: OpenTopic, g: GosterHedefi): void {
   if (i >= 0) { goToPage(i); return; }
   if (!t.materials.ozet.some(m => m.file.id === g.fileId)) { toast(dilT('okuyucu.yeniSayfalarYok')); return; }
   // the file's newest version (its bytes are in the cache)
-  const mt = latestVersion.get(g.fileId);
+  const mt = servis.latestVersion.get(g.fileId);
   if (mt) for (const m of t.materials.ozet) if (m.file.id === g.fileId) m.file.modifiedTime = mt;
   t.kind = 'ozet'; t.fileIndex = t.materials.ozet.findIndex(m => m.file.id === g.fileId); t.solution = false;
   void showMaterial({ dosya: g.ad, sayfa: g.sayfa });
@@ -1896,7 +1860,7 @@ function showAdded(t: OpenTopic, g: GosterHedefi): void {
 // ---- task 6.K6b: the open file to the trash (ui/copAkisi.ts; decisions: kitap/dosyaCop.ts) ----
 
 async function dosyayiCopeAt(): Promise<void> {
-  const t = topic, b = book, d = dosyaCop;
+  const t = topic, b = book, d = servis.dosyaCop;
   if (!t || !b || !open || penOn || !d?.acik()) return;
   const odak = focusPage();
   const h = dosyaCopHedefi(t, pages[odak]?.dosyaId ?? null, odak, mainCount);
@@ -1911,7 +1875,7 @@ async function dosyayiCopeAt(): Promise<void> {
   if (topic !== t || !open) return;
   d.iste({
     kitap: b, konu: t.klasor, konuKlasorId, hedef: h,
-    kalemYukleniyor: id => uploader.bekliyorMu(id),
+    kalemYukleniyor: id => servis.uploader.bekliyorMu(id),
     bitti: giden => { void dosyaGitti(t, giden); },
     geriGeldi: gelen => { void dosyaGeldi(t, b, gelen); }
   });
@@ -1950,7 +1914,7 @@ async function dosyaGitti(t: OpenTopic, giden: readonly string[]): Promise<void>
 async function dosyaGeldi(t: OpenTopic, b: Book, gelen: readonly string[]): Promise<void> {
   agacGecersiz();
   topicCache.delete(`${folder}|${t.klasor}`);
-  void uploader.request(gelen);
+  void servis.uploader.request(gelen);
   if (!open || topic !== t || book !== b) return;
   let m: TopicMaterials | null;
   try {
@@ -1982,21 +1946,20 @@ export interface SayfaIsiBaglami {
   kitap(kitapId: string): Book | undefined;
   oncesi(): Promise<void>;
 }
-let sayfaIsiBaglami: SayfaIsiBaglami | null = null;
-export function setSayfaIsi(b: SayfaIsiBaglami | null): void { sayfaIsiBaglami = b; if (open) renderBar(); }
+export function setSayfaIsi(b: SayfaIsiBaglami | null): void { servis.sayfaIsiBaglami = b; if (open) renderBar(); }
 
-const sayfaIsiDosyalari = new Set<string>();   // files with a job going
+// (servis.sayfaIsiDosyalari: files with a job going, A2)
 let sayfaIsiYuzde: string | null = null;
 let sayfaEkleBalon: SayfaEkleBalon;
 let dokunulanSayfa: number | null = null;   // task 6.S-4b: book mode, the page last touched (list index)
 let kitapSonrasi: (OkunanSonrasi & { islemId: string }) | null = null;   // 6.S-4b: where the page read goes after the job
 let sonSilinen: { islemId: string; fileId: string } | null = null;   // 6.S-4d: this session's last deleted page (its backup is done)
-const bosBilgi = new Map<string, Promise<BosSayfaBilgisi>>();   // file key → can it be written, its blank pages (pdf-lib)
+// (servis.bosBilgi: file key → can it be written, its blank pages (pdf-lib), A2)
 
 function sayfaEkleDugmesi(): void {
   const t = topic;
   sayfaEkleBalon?.goster(!!t && sayfaEkleGorunur({
-    drive: (!isSampleId(folder) && !!driveLocation() && !!sayfaIsiBaglami) || !!bosSahte,
+    drive: (!isSampleId(folder) && !!driveLocation() && !!servis.sayfaIsiBaglami) || !!bosSahte,
     surum2: !!book && usesUnits(book) && book.hasJson && book.surum >= 2, materyal: t.kind !== null
   }), sayfaIsiYuzde);
 }
@@ -2014,11 +1977,11 @@ function bosBilgiAl(p: BookPage): Promise<BosSayfaBilgisi> {
   // task 6.EK-2: an addition: no blank page, no paste, no page deleted (grey with the reason, as a file the pen can't write)
   if (ekSaltOkunur(p.ad)) return Promise.resolve({ yazilabilir: false, mesaj: dilT('ek.saltOkunur') });
   const key = fileKey(p);
-  let b = bosBilgi.get(key);
+  let b = servis.bosBilgi.get(key);
   if (!b) {
     const yeni = getPdf(p.dosyaId!, p.modifiedTime!).then(x => bosSayfaBilgisi(new Uint8Array(x)));
-    bosBilgi.set(key, yeni);
-    yeni.catch(() => { if (bosBilgi.get(key) === yeni) bosBilgi.delete(key); });
+    servis.bosBilgi.set(key, yeni);
+    yeni.catch(() => { if (servis.bosBilgi.get(key) === yeni) servis.bosBilgi.delete(key); });
     b = yeni;
   }
   return b;
@@ -2036,7 +1999,7 @@ async function sayfaBalonBilgisi(): Promise<BalonBilgisi> {
   }
   const yazamaz = [...bilgiler.values()].find(b => !b.yazilabilir);
   const engel = eklemeEngeli({
-    isSuruyor: sayfaIsiDosyalari.size > 0, kalemYazamaz: yazamaz && !yazamaz.yazilabilir ? yazamaz.mesaj : null,
+    isSuruyor: servis.sayfaIsiDosyalari.size > 0, kalemYazamaz: yazamaz && !yazamaz.yazilabilir ? yazamaz.mesaj : null,
     okumaSuruyor: ocrPaneliAcik(), hedefYok: !eklemeHedefi(g, 'once') && !eklemeHedefi(g, 'sonra')
   });
   const ikiSayfa = mode === 'kitap' && g.length > 1;   // 6.S-4b: the page read can be chosen
@@ -2046,12 +2009,12 @@ async function sayfaBalonBilgisi(): Promise<BalonBilgisi> {
     const h = silmeHedefi(g, taraf), b = h && bilgiler.get(h.dosyaId);
     if (!h || !b) continue;
     sil[taraf] = { hedef: h, engel: silmeEngeli({
-      isSuruyor: sayfaIsiDosyalari.size > 0, kalemYazamaz: b.yazilabilir ? null : b.mesaj, okumaSuruyor: ocrPaneliAcik(),
+      isSuruyor: servis.sayfaIsiDosyalari.size > 0, kalemYazamaz: b.yazilabilir ? null : b.mesaj, okumaSuruyor: ocrPaneliAcik(),
       sonSayfa: b.yazilabilir && b.sayfa < 2, hedefYok: false
     }) };
   }
   const geriGetir = sonSilinen && geriGetirGorunur(sonSilinen.fileId, pages.map(p => p.dosyaId ?? null))
-    ? { engel: sayfaIsiDosyalari.size ? isSuruyorMetni() : ocrPaneliAcik() ? okumaSuruyorMetni() : null } : null;
+    ? { engel: servis.sayfaIsiDosyalari.size ? isSuruyorMetni() : ocrPaneliAcik() ? okumaSuruyorMetni() : null } : null;
   // 6.S-4c: a file the pen can't write still shows "Deftere yapıştır" (grey, engel) for its landscape pages on screen
   const yapistirBilgi = (id: string): YapistirBilgisi | null => {
     const b = bilgiler.get(id);
@@ -2064,7 +2027,7 @@ async function sayfaBalonBilgisi(): Promise<BalonBilgisi> {
 
 async function bosSayfaEkleBasla(yon: Yon, desen: Desen, taraf: Taraf): Promise<void> {
   const t = topic, b = book;
-  if (!t || !b || !open || sayfaIsiDosyalari.size || ocrPaneliAcik()) return;
+  if (!t || !b || !open || servis.sayfaIsiDosyalari.size || ocrPaneliAcik()) return;
   const g = gorunenSayfalar(), h = eklemeHedefi(g, yon, taraf);
   if (!h) return;
   const p = pages[h.liste], islemId = crypto.randomUUID();
@@ -2083,7 +2046,7 @@ async function bosSayfaEkleBasla(yon: Yon, desen: Desen, taraf: Taraf): Promise<
 // before the upload; "Geri al" (toast, popover) puts it back.
 async function sayfaSilBasla(h: SilmeHedefi): Promise<void> {
   const t = topic, b = book;
-  if (!t || !b || !open || sayfaIsiDosyalari.size || ocrPaneliAcik()) return;
+  if (!t || !b || !open || servis.sayfaIsiDosyalari.size || ocrPaneliAcik()) return;
   if (!confirm(silOnay(h.liste + 1))) return;
   const p = pages[h.liste], islemId = crypto.randomUUID();
   const g = gorunenSayfalar(), i = g.findIndex(x => x.liste === h.liste);
@@ -2103,7 +2066,7 @@ async function sayfaSilBasla(h: SilmeHedefi): Promise<void> {
 async function silineniGeriGetir(islemId: string): Promise<void> {
   const y = await yedekAl(islemId);
   if (!y || !y.tamam) { toast(dilT('okuyucu.yedekYok')); return; }
-  if (sayfaIsiDosyalari.size) { toast(isSuruyorMetni()); return; }
+  if (servis.sayfaIsiDosyalari.size) { toast(isSuruyorMetni()); return; }
   if (ocrPaneliAcik()) { toast(okumaSuruyorMetni()); return; }
   const t = topic && open && pages.some(p => p.dosyaId === y.fileId) ? topic : null;
   kitapSonrasi = t && y.taraf ? { islemId, dosya: y.dosyaAdi, sayfa: y.indeks + 1, taraf: y.taraf } : null;
@@ -2123,7 +2086,7 @@ function yapistirSonrasi(h: YapistirHedefi, islemId: string): void {
 
 async function yapistirBasla(h: YapistirHedefi & { tur: 'yapistir' }, desen: Desen, hepsi: boolean): Promise<void> {
   const t = topic, b = book;
-  if (!t || !b || !open || sayfaIsiDosyalari.size || ocrPaneliAcik()) return;
+  if (!t || !b || !open || servis.sayfaIsiDosyalari.size || ocrPaneliAcik()) return;
   const p = pages[h.liste], islemId = crypto.randomUUID();
   yapistirSonrasi(h, islemId);
   let iz: string | undefined;   // the page's anchor when Drive has a newer version
@@ -2137,13 +2100,13 @@ async function yapistirBasla(h: YapistirHedefi & { tur: 'yapistir' }, desen: Des
 
 async function yapistirGeriAlBasla(h: YapistirHedefi & { tur: 'geriAl' }): Promise<void> {
   const t = topic, b = book;
-  if (!t || !b || !open || sayfaIsiDosyalari.size) return;
+  if (!t || !b || !open || servis.sayfaIsiDosyalari.size) return;
   const p = pages[h.liste];
   // pen writing in the bands goes with the bands: asked first (the file on screen; newer ones → BantNotuVar)
   let notlar: string[] = [];
   try { notlar = await bantNotlari(new Uint8Array(await getPdf(p.dosyaId!, p.modifiedTime!)), h.indeks); } catch (e) { console.warn('Deftere yapıştır: bantlardaki notlara bakılamadı.', e); }
   const key = fileKey(p);
-  if (!notlar.length && penModel.isDirty(key)) notlar = ['?'];   // strokes not saved yet: ask to be safe
+  if (!notlar.length && servis.penModel.isDirty(key)) notlar = ['?'];   // strokes not saved yet: ask to be safe
   if (notlar.length && !confirm(yapistirGeriAlOnay())) return;
   yapistirSonrasi(h, h.kayit.islemId);
   const is = yeniGeriAlIsi({
@@ -2160,9 +2123,9 @@ function sayfaIsiYuzdesi(y: string | null): void {
 
 // In the pen's queue, after the file's strokes: none may be left (their page numbers would move)
 async function kalemBosMu(fileId: string): Promise<void> {
-  await saver.flush();
-  const key = penModel.keyOf(fileId), rec = await pendingStore.get(fileId);
-  if ((key && penModel.isDirty(key)) || (rec && !isEmptyDiff(rec))) throw new KalemKaydiBekliyor();
+  await servis.saver.flush();
+  const key = servis.penModel.keyOf(fileId), rec = await servis.pendingStore.get(fileId);
+  if ((key && servis.penModel.isDirty(key)) || (rec && !isEmptyDiff(rec))) throw new KalemKaydiBekliyor();
 }
 
 async function isKaynagi(is: SayfaIsi): Promise<EkKaynak> {
@@ -2207,7 +2170,7 @@ function sayfaIsiOrtami(loc: DriveLocation, ctx: SayfaIsiBaglami): SayfaIsiOrtam
   return {
     pdf: async is => {
       const s = await ozeteSayfaEkle(is.fileId, await isKaynagi(is), {
-        yer: loc, deps: uploadDeps, dosyaDrive: bosSahte?.dosyaDrive ?? drivePdfOlusturApi, sirada: (id, job) => uploader.sirada(id, job), degisti: sayfaSurumuGeldi
+        yer: loc, deps: servis.uploadDeps, dosyaDrive: bosSahte?.dosyaDrive ?? drivePdfOlusturApi, sirada: (id, job) => servis.uploader.sirada(id, job), degisti: sayfaSurumuGeldi
       }, {
         islemId: is.islemId, kuyrukOncesi: () => kalemBosMu(is.fileId), yedekle: yedekle(is),
         yukleme: { basladi: () => sayfaIsiYuzdesi('%0'), ilerleme: (g, n) => sayfaIsiYuzdesi(`%${n ? Math.round(100 * g / n) : 0}`) }
@@ -2252,7 +2215,7 @@ function sayfaIsiOrtami(loc: DriveLocation, ctx: SayfaIsiBaglami): SayfaIsiOrtam
         : is.tur === 'geriKoy' ? (k: OcrKayit) => ocrGeriKoy(k, { islemId: is.islemId, indeks }).kayit
         : (k: OcrKayit) => ocrKaydir(k, indeks, delta, is.kaldir?.iz).kayit;
       const r = await kaydirmaYaz(bosSahte?.ocrDrive ?? driveOcrApi(loc), { id: is.fileId, ad: is.dosyaAdi, klasorId }, degistir);
-      if (r) await ocrKaynak?.then(k => k.guncelle(is.fileId, r.kayit), () => {});
+      if (r) await servis.ocrKaynak?.then(k => k.guncelle(is.fileId, r.kayit), () => {});
     },
     kaydet: isKaydet,
     sil: isSil,
@@ -2263,10 +2226,10 @@ function sayfaIsiOrtami(loc: DriveLocation, ctx: SayfaIsiBaglami): SayfaIsiOrtam
 // The list on screen, the pen model and the pdf.js document move at the end (sayfaIsiSonrasi).
 async function sayfaSurumuGeldi(s: EklenenSayfalar): Promise<void> {
   await putPdf(s.fileId, s.modifiedTime, s.bytes);
-  latestVersion.set(s.fileId, s.modifiedTime);
+  servis.latestVersion.set(s.fileId, s.modifiedTime);
   metin?.unut(s.fileId);
-  void ocrKaynak?.then(k => k.unut(s.fileId), () => {});
-  for (const k of [...bosBilgi.keys()]) if (fileIdOf(k) === s.fileId) bosBilgi.delete(k);
+  void servis.ocrKaynak?.then(k => k.unut(s.fileId), () => {});
+  for (const k of [...servis.bosBilgi.keys()]) if (fileIdOf(k) === s.fileId) servis.bosBilgi.delete(k);
   const has = (p: BookPage) => p.dosyaId === s.fileId;
   for (const [k, v] of [...pageCache]) if (v.pages.some(has)) pageCache.delete(k);
   if (prepared?.pages.some(has)) prepared = null;
@@ -2281,20 +2244,20 @@ async function sayfaSurumuGeldi(s: EklenenSayfalar): Promise<void> {
 // The open reader on the new version, at the new page (ekle) / the page before the removed one (kaldir)
 async function sayfaIsiSonrasi(t: OpenTopic | null, is: SayfaIsi): Promise<void> {
   sayfaEkleBalon.balonKapat();
-  const mt = latestVersion.get(is.fileId);
+  const mt = servis.latestVersion.get(is.fileId);
   if (!mt || !open || !t || topic !== t || !content || is.indeks === undefined) return;
   const eski = pages.find(p => p.dosyaId === is.fileId && p.modifiedTime)?.modifiedTime;
   if (eski && eski !== mt) {
     const oldKey = `${is.fileId}@${eski}`, newKey = `${is.fileId}@${mt}`;
-    if (penModel.state(oldKey) === 'hazir') {
+    if (servis.penModel.state(oldKey) === 'hazir') {
       const inFile = await readDefterStrokes(new Uint8Array(await getPdf(is.fileId, mt)));
       if (!open || topic !== t) return;
-      penModel.rebase(oldKey, newKey, inFile, { eklenen: [], silinenIdler: [] });
+      servis.penModel.rebase(oldKey, newKey, inFile, { eklenen: [], silinenIdler: [] });
     }
-    const name = penFileNames.get(oldKey);
-    if (name !== undefined) { penFileNames.delete(oldKey); penFileNames.set(newKey, name); }
+    const name = servis.penFileNames.get(oldKey);
+    if (name !== undefined) { servis.penFileNames.delete(oldKey); servis.penFileNames.set(newKey, name); }
   }
-  penModel.gecmisiTemizle();   // undo / redo pointed at the old page numbers
+  servis.penModel.gecmisiTemizle();   // undo / redo pointed at the old page numbers
   renderTools();
   content.newVersion(is.fileId, mt);
   for (const list of Object.values(t.materials)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === is.fileId) f.modifiedTime = mt;
@@ -2337,10 +2300,10 @@ function isHataMetni(is: SayfaIsi, e: unknown): string {
 }
 
 async function sayfaIsiYurut(is: SayfaIsi, t: OpenTopic | null): Promise<void> {
-  const loc = bosSahte?.loc ?? driveLocation(), ctx = bosSahte ? sahteBaglam(bosSahte) : sayfaIsiBaglami;
+  const loc = bosSahte?.loc ?? driveLocation(), ctx = bosSahte ? sahteBaglam(bosSahte) : servis.sayfaIsiBaglami;
   if (tasiYolKilitli(is.konu)) { toast(dilT('tasi.suruyor')); return; }
-  if (!loc || !ctx || sayfaIsiDosyalari.has(is.fileId)) return;
-  sayfaIsiDosyalari.add(is.fileId);
+  if (!loc || !ctx || servis.sayfaIsiDosyalari.has(is.fileId)) return;
+  servis.sayfaIsiDosyalari.add(is.fileId);
   sayfaIsiYuzdesi('…');
   uploadNow([is.fileId]);   // the file's strokes go first (the queue); kalemBosMu checks they went
   try {
@@ -2355,7 +2318,7 @@ async function sayfaIsiYurut(is: SayfaIsi, t: OpenTopic | null): Promise<void> {
     const tekrar = tekrarDenenebilir(e);
     toast(isHataMetni(is, e), tekrar ? { etiket: dilT('genel.tekrarDene'), calistir: () => { void sayfaIsiYurut(is, topic === t ? t : null); } } : undefined);
   } finally {
-    sayfaIsiDosyalari.delete(is.fileId);
+    servis.sayfaIsiDosyalari.delete(is.fileId);
     sayfaIsiYuzdesi(null);
   }
 }
@@ -2369,7 +2332,7 @@ const sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
 async function bosSahteKur(m: typeof import('./bosSayfaSahte'), o: SahteSecenek | false): Promise<BosSayfaSahteDurum | null> {
   if (o === false) {
     bosSahte = null;
-    uploadDeps.drive = drivePdfApi;
+    servis.uploadDeps.drive = drivePdfApi;
     if (open) { renderBar(); renderTools(); }
     return null;
   }
@@ -2380,7 +2343,7 @@ async function bosSahteKur(m: typeof import('./bosSayfaSahte'), o: SahteSecenek 
   const s = m.bosSayfaSahte(bytes, b.id, p.ad ?? 'ozet.pdf', o);
   await putPdf(m.SAHTE_ID, 't1', bytes);
   bosSahte = s;
-  uploadDeps.drive = s.pdfDrive;
+  servis.uploadDeps.drive = s.pdfDrive;
   const eski = p.dosyaId;
   for (const list of Object.values(t.materials)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === eski) { f.id = m.SAHTE_ID; f.modifiedTime = 't1'; }
   await showMaterial();
@@ -2388,14 +2351,13 @@ async function bosSahteKur(m: typeof import('./bosSayfaSahte'), o: SahteSecenek 
   return s.durum;
 }
 
-// Jobs left on the device with their PDF step done: the rest now (the reader opening, back online)
-let surduruluyor = false;
+// Jobs left on the device with their PDF step done: the rest now (the reader opening, back online; servis.surduruluyor, A2)
 async function sayfaIsleriniSurdur(): Promise<void> {
-  const loc = driveLocation(), ctx = sayfaIsiBaglami;
-  if (!loc || !ctx || surduruluyor || isSampleId(folder)) return;
-  surduruluyor = true;
+  const loc = driveLocation(), ctx = servis.sayfaIsiBaglami;
+  if (!loc || !ctx || servis.surduruluyor || isSampleId(folder)) return;
+  servis.surduruluyor = true;
   try {
-    const liste = (await isler()).filter(is => is.adimlar.pdf && !sayfaIsiDosyalari.has(is.fileId) && !tasiYolKilitli(is.konu));
+    const liste = (await isler()).filter(is => is.adimlar.pdf && !servis.sayfaIsiDosyalari.has(is.fileId) && !tasiYolKilitli(is.konu));
     if (liste.length) await ctx.oncesi();
     for (const is of liste) {
       try { await sayfaIsiCalistir(is, sayfaIsiOrtami(loc, ctx)); } catch (e) { console.warn('Yarım kalan sayfa işi yine tamamlanamadı; sonra tekrar denenecek.', e); }
@@ -2403,7 +2365,7 @@ async function sayfaIsleriniSurdur(): Promise<void> {
   } catch (e) {
     console.warn('Yarım kalan sayfa işlerine bakılamadı.', e);
   } finally {
-    surduruluyor = false;
+    servis.surduruluyor = false;
   }
 }
 
@@ -2498,7 +2460,7 @@ function showPages(p: BookPage[], r: number[], scrollTo: number, emptyText: stri
   // task 6.EK-2: an addition is read only: the pen goes off (its strokes so far go to their own file, uploadNow)
   if (penOn && ekGosteriliyor()) setPen(false);
   renderTools();
-  temiz?.bosalt();   // task 6.4e-2: drawn as the original until this list's read pages are known
+  servis.temiz?.bosalt();   // task 6.4e-2: drawn as the original until this list's read pages are known
   if (!pages.length) { setMessage(emptyText); temizDugmesi(); return; }
   setMessage(null);
   if (kitapTaraf && mode === 'kitap' && bookView && !bookView.single) {
@@ -2516,11 +2478,11 @@ export function closeOkuyucu(): void {
   cancelAnimationFrame(fpsRaf); fpsRaf = 0;
   kitapGozle(false);   // task 6.S-2
   setPen(false);
-  const dirty = penModel.dirtyFileIds();
-  void saver.flush();   // task 4.8a: the records are taken now, before the model goes
-  void uploader.request(dirty);   // task 4.8b: goes on after the reader closed (from the device's records)
-  penModel.clear();     // the strokes and the undo history are gone (the unsaved ones are on the device)
-  penFileNames.clear();
+  const dirty = servis.penModel.dirtyFileIds();
+  void servis.saver.flush();   // task 4.8a: the records are taken now, before the model goes
+  void servis.uploader.request(dirty);   // task 4.8b: goes on after the reader closed (from the device's records)
+  servis.penModel.clear();     // the strokes and the undo history are gone (the unsaved ones are on the device)
+  servis.penFileNames.clear();
   renderTools();
   closeToc();
   arama.kapat();   // task 6.3c
@@ -2536,7 +2498,7 @@ export function closeOkuyucu(): void {
   // task 6.4c-3 / 6.4e-2: ocrKaynak keeps its memory (the same topic opened again: no new Drive request)
   void okumaPaneli?.then(p => p.kapat(), () => {});   // task 6.4c-4
   dom.oku.hidden = true;
-  temiz?.bosalt();   // task 6.4e-2
+  servis.temiz?.bosalt();   // task 6.4e-2
   temizT0 = 0;
   clearTimeout(temizOkunduZaman);
   temizDugme.balonKapat();
@@ -2704,13 +2666,13 @@ function sharpen(): void {
   const view = zoom.zoomed ? (mode === 'pdf' ? dom.scroll : dom.kitap).getBoundingClientRect() : null;
   if (!view) { for (const m of mounted.values()) m.detail?.(null); return; }
   // task 3.7: the visible pages (two in book mode) share what the budget has left for sharp parts
-  budget.markVisible(isVisible);
+  servis.budget.markVisible(isVisible);
   for (const [i, m] of mounted) if (!isVisible(i)) m.detail?.(null);
   const list = [...mounted].filter(([i, m]) => m.detail && isVisible(i));
   const wants = list.map(([, m]) => m.detailWant?.(view) ?? 0);
   // room for the new sharp parts: off-screen pages go first (only as much as needed)
-  budget.makeRoom(wants.reduce((a, b) => a + b, 0) - budget.usedBy('detay'), focusPage());
-  const caps = shareBudget(budget.limits.total - budget.usedBy('ana'), wants);
+  servis.budget.makeRoom(wants.reduce((a, b) => a + b, 0) - servis.budget.usedBy('detay'), focusPage());
+  const caps = shareBudget(servis.budget.limits.total - servis.budget.usedBy('ana'), wants);
   list.forEach(([, m], k) => m.detail!(view, caps[k] || undefined));
 }
 
@@ -2724,7 +2686,7 @@ function isVisible(i: number): boolean {
 
 // Pages that came on screen get their canvas back if the budget had taken it.
 function wakeVisible(): void {
-  budget.markVisible(isVisible);
+  servis.budget.markVisible(isVisible);
   for (const [i, m] of mounted) if (isVisible(i)) m.wake?.();
   loadVisibleFiles();
 }
@@ -2810,8 +2772,8 @@ function mountPdf(i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: 
   baski.className = 'o-baski';
   box.prepend(baski);
   const eskiBirak = () => { if (eski) { freeCanvas(eski); eski = null; } };
-  const dropPending = () => { if (pending) { pending.job?.cancel(); freeCanvas(pending.canvas); pending = null; budget.delete(pKey); } };
-  const dropDetail = () => { dropPending(); if (shown) { freeCanvas(shown.canvas); shown = null; budget.delete(dKey); } };
+  const dropPending = () => { if (pending) { pending.job?.cancel(); freeCanvas(pending.canvas); pending = null; servis.budget.delete(pKey); } };
+  const dropDetail = () => { dropPending(); if (shown) { freeCanvas(shown.canvas); shown = null; servis.budget.delete(dKey); } };
   // no canvas, but still mounted (the budget took the room; wake() draws it again)
   const sleep = () => {
     dropDetail();
@@ -2822,7 +2784,7 @@ function mountPdf(i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: 
     eskiBirak();
     cizilenTemiz = false;
     box.classList.remove('o-temizsayfa');
-    budget.delete(key);
+    servis.budget.delete(key);
     box.classList.remove('ready');
   };
   // Task 4.5: Defter's strokes, an SVG layer over the canvases (no pixels: it stays while the page sleeps)
@@ -2834,19 +2796,19 @@ function mountPdf(i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: 
   const mine = () => !gone && mounted.get(i)?.release === release;
 
   const draw = () => {
-    const want = canvasSize(cssW, cssH, devicePixelRatio, budget.limits.perCanvas);
+    const want = canvasSize(cssW, cssH, devicePixelRatio, servis.budget.limits.perCanvas);
     const visible = isVisible(i);
-    budget.markVisible(isVisible);
-    const cap = budget.reserve(want.w * want.h, visible, focusPage());
+    servis.budget.markVisible(isVisible);
+    const cap = servis.budget.reserve(want.w * want.h, visible, focusPage());
     if (!cap) return;   // off screen and no room: stays grey until it is visible
     const { w, h } = cap < want.w * want.h ? canvasSize(cssW, cssH, devicePixelRatio, cap) : want;
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     canvas = c;
-    budget.set(key, { page: i, kind: 'ana', px: w * h, visible }, sleep);
+    servis.budget.set(key, { page: i, kind: 'ana', px: w * h, visible }, sleep);
     queue.set(i, async () => {
       if (!content || canvas !== c) return;
-      const t = temiz?.ciz(pages, i, p, c) ?? null;   // task 6.4e-2
+      const t = servis.temiz?.ciz(pages, i, p, c) ?? null;   // task 6.4e-2
       const d = renders.start(i, t ?? content.drawPdf(p, c));
       job = d;
       try {
@@ -2878,13 +2840,13 @@ function mountPdf(i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: 
   const yenile = (stil = false) => {
     if (!mine()) return;
     layer();   // task 6.4e-4: at once, the strokes of the view the page shows now (before its canvas is drawn)
-    const ister = !!temiz?.sayfa(pages, i);
+    const ister = !!servis.temiz?.sayfa(pages, i);
     if (ister === cizilenTemiz && !(stil && ister)) return;
     if (!canvas) return;   // asleep or not drawn yet: wake() / the queue draws the right one
     dropDetail();
     job?.cancel(); job = null;
     queue.delete(i);
-    budget.delete(key);
+    servis.budget.delete(key);
     if (canvas.parentElement === baski) { eskiBirak(); eski = canvas; } else freeCanvas(canvas);   // on screen: stays until the new one
     canvas = null;
     draw();
@@ -2897,10 +2859,10 @@ function mountPdf(i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: 
     const b = box.getBoundingClientRect();
     const vis = visiblePart(b, view);
     if (!vis || !box.classList.contains('ready') || eski) return 0;
-    const r = detailRect(vis, b.width, b.height, devicePixelRatio, budget.limits.perCanvas);
+    const r = detailRect(vis, b.width, b.height, devicePixelRatio, servis.budget.limits.perCanvas);
     return r.pw * r.ph;
   };
-  const detail = (view: DOMRect | null, maxPx = budget.limits.perCanvas) => {
+  const detail = (view: DOMRect | null, maxPx = servis.budget.limits.perCanvas) => {
     if (!mine()) return;
     const b = box.getBoundingClientRect();
     const vis = view && visiblePart(b, view);
@@ -2911,27 +2873,27 @@ function mountPdf(i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: 
     const have = pending ?? shown;
     if (have && Math.abs(have.pageW - b.width) < 2 && covers(have.rect, vis)) return;
     dropPending();
-    const r = detailRect(vis, b.width, b.height, devicePixelRatio, Math.min(maxPx, budget.limits.perCanvas));
+    const r = detailRect(vis, b.width, b.height, devicePixelRatio, Math.min(maxPx, servis.budget.limits.perCanvas));
     // the old sharp part and the new one together would be over the budget: drop the old one first
-    if (shown && budget.used + r.pw * r.ph > budget.limits.total) { freeCanvas(shown.canvas); shown = null; budget.delete(dKey); }
+    if (shown && servis.budget.used + r.pw * r.ph > servis.budget.limits.total) { freeCanvas(shown.canvas); shown = null; servis.budget.delete(dKey); }
     const c = document.createElement('canvas');
     c.className = 'o-detail';
     c.width = r.pw; c.height = r.ph;
     Object.assign(c.style, { left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%' });
-    const d = renders.start(i, temiz?.ciz(pages, i, p, c, r) ?? content.drawPdf(p, c, r));   // task 6.4e-2: clean too
+    const d = renders.start(i, servis.temiz?.ciz(pages, i, p, c, r) ?? content.drawPdf(p, c, r));   // task 6.4e-2: clean too
     const it: Detail = { canvas: c, rect: r, pageW: b.width, job: d };
     pending = it;
-    budget.set(pKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true }, dropDetail);
+    servis.budget.set(pKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true }, dropDetail);
     d.promise.then(() => {
       if (pending !== it || d.cancelled()) { freeCanvas(c); return; }
       pending = null; it.job = null;
-      budget.delete(pKey);
+      servis.budget.delete(pKey);
       baski.append(c);
       if (shown) freeCanvas(shown.canvas);
       shown = it;
-      budget.set(dKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true }, dropDetail);
+      servis.budget.set(dKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true }, dropDetail);
     }, e => {
-      if (pending === it) { pending = null; budget.delete(pKey); }
+      if (pending === it) { pending = null; servis.budget.delete(pKey); }
       freeCanvas(c);
       if (!(e instanceof SessionExpired)) console.warn(`Sayfa ${i + 1} keskin çizilemedi.`, e);
     }).finally(() => renders.done(i, d));
@@ -2955,14 +2917,14 @@ function mountPdf(i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: 
   const layer = () => {
     if (!content || !mine()) return;
     const g = ++layerGen, key = fileKey(p);
-    if (penModel.state(key) === 'hazir') {
-      const svg = (vp: PenViewport) => penLayerSvg(penModel.inks(key, p.pdfSayfa! - 1, sayfaGorunumu(i)), vp, 'normal');
+    if (servis.penModel.state(key) === 'hazir') {
+      const svg = (vp: PenViewport) => penLayerSvg(servis.penModel.inks(key, p.pdfSayfa! - 1, sayfaGorunumu(i)), vp, 'normal');
       // viewport known: at once, so a finished stroke doesn't blink between the live path and the layer
       if (m.vp) showLayer(g, svg(m.vp), m.vp);
       else content.viewport(p).then(vp => showLayer(g, svg(vp), vp), failed);
     } else if (PEN_LAYER !== 'kapali') {
       // task 4.8a: strokes waiting on the device → the file's model (pdf-lib), even without Defter notes
-      if (PEN_LAYER === 'normal' && pendingIds.has(p.dosyaId!)) loadFile(p, true);
+      if (PEN_LAYER === 'normal' && servis.pendingIds.has(p.dosyaId!)) loadFile(p, true);
       content.defterNotes(p).then(n => {
         // task 6.4e-4: the view's notes (here by the Hidden flag; the model reads the key)
         const temizMi = sayfaGorunumu(i) === 'temiz';
@@ -3066,7 +3028,7 @@ function setPen(on: boolean): void {
   btn.setAttribute('aria-pressed', String(on));
   dom.tools.hidden = !on;
   if (on) {
-    penModel.retryFailed();
+    servis.penModel.retryFailed();
     loadVisibleFiles();
     toast(dilT('okuyucu.kalemAcik'));
   }
@@ -3081,27 +3043,27 @@ function setPen(on: boolean): void {
 }
 
 function renderTools(): void {
-  const dirty = penModel.dirty;
+  const dirty = servis.penModel.dirty;
   const kilit = isSampleId(folder) && !bosSahte ? 'ornek' : 'acik';
-  toolbar?.set({ elModu: pen?.penSeen && elModuEnabled() ? pen.elModu : null, preparing: penOn && penModel.loading, dirty, onDevice: pendingStore.ok, canUndo: penModel.canUndo(yerGorunumu), canRedo: penModel.canRedo(yerGorunumu), kayit: { kilit, durum: saveState } });
+  toolbar?.set({ elModu: pen?.penSeen && elModuEnabled() ? pen.elModu : null, preparing: penOn && servis.penModel.loading, dirty, onDevice: servis.pendingStore.ok, canUndo: servis.penModel.canUndo(yerGorunumu), canRedo: servis.penModel.canRedo(yerGorunumu), kayit: { kilit, durum: servis.saveState } });
   // reading mode (no tool bar): a dot on the pen button
   const btn: HTMLButtonElement | null = dom.penBtn;
   if (btn) {
     const salt = ekGosteriliyor();   // task 6.EK-2: grey with its reason
     btn.disabled = salt;
     btn.classList.toggle('bekleyen', dirty);
-    btn.title = salt ? dilT('ek.saltOkunur') : dirty ? dilT(pendingStore.ok ? 'okuyucu.kalemBekleyenCihazda' : 'okuyucu.kalemBekleyen') : dilT('okuyucu.kalem');
+    btn.title = salt ? dilT('ek.saltOkunur') : dirty ? dilT(servis.pendingStore.ok ? 'okuyucu.kalemBekleyenCihazda' : 'okuyucu.kalemBekleyen') : dilT('okuyucu.kalem');
   }
 }
 
 // Task 4.8a: the file's record now (bekleyenKayit.ts); null: its strokes aren't loaded
 function pendingSnapshot(fileId: string): PendingRecord | null {
-  const key = penModel.keyOf(fileId);
+  const key = servis.penModel.keyOf(fileId);
   if (!key) return null;
-  const prev = penModel.restored(key);
+  const prev = servis.penModel.restored(key);
   const rec: PendingRecord = {
-    fileId, kaynakModifiedTime: versionOf(key), dosyaAdi: penFileNames.get(key) ?? prev?.dosyaAdi ?? '',
-    ...penModel.diff(key), guncelleme: new Date().toISOString()
+    fileId, kaynakModifiedTime: versionOf(key), dosyaAdi: servis.penFileNames.get(key) ?? prev?.dosyaAdi ?? '',
+    ...servis.penModel.diff(key), guncelleme: new Date().toISOString()
   };
   if (prev?.baskaSurum) rec.baskaSurum = prev.baskaSurum;
   return rec;
@@ -3109,21 +3071,22 @@ function pendingSnapshot(fileId: string): PendingRecord | null {
 
 // A file's strokes changed: on the device in 300 ms, to Drive 30 s after the last change
 function changed(fileId: string): void {
-  saver.changed(fileId);
-  uploader.soon(fileId);
+  servis.saver.changed(fileId);
+  servis.uploader.soon(fileId);
+  servis.yay('kalemDegisti', { id: fileId });   // A2: no subscriber yet (step A4: the other side)
 }
 
 // Task 4.8b: upload these files (default: the loaded ones with unsaved strokes) now
-function uploadNow(fileIds: string[] = penModel.dirtyFileIds()): void {
-  if (fileIds.length) void uploader.request(fileIds);
+function uploadNow(fileIds: string[] = servis.penModel.dirtyFileIds()): void {
+  if (fileIds.length) void servis.uploader.request(fileIds);
 }
 
 // The record to upload: from the model when it has the file (freshest), else the device's
 async function uploadSource(fileId: string): Promise<PendingRecord | null> {
   const snap = pendingSnapshot(fileId);
   if (snap) return snap;
-  await saver.flush();
-  return pendingStore.get(fileId);
+  await servis.saver.flush();
+  return servis.pendingStore.get(fileId);
 }
 
 // The upload worked. The cache gets the new bytes; then, without an await in between, everything in
@@ -3133,16 +3096,17 @@ async function uploadSource(fileId: string): Promise<PendingRecord | null> {
 // draws them from the model. Reloading would redraw every canvas (blinking, iPad memory) for nothing.
 async function fileUploaded(u: Uploaded): Promise<void> {
   await putPdf(u.fileId, u.modifiedTime, u.bytes);
-  latestVersion.set(u.fileId, u.modifiedTime);
+  servis.latestVersion.set(u.fileId, u.modifiedTime);
   const id = u.fileId, oldKey = `${id}@${u.kaynakModifiedTime}`, newKey = `${id}@${u.modifiedTime}`;
   moveVersion(id, u.kaynakModifiedTime, u.modifiedTime);
-  if (penModel.state(oldKey) === 'hazir') {
-    penModel.rebase(oldKey, newKey, u.pages, remainingDiff(u.sent, penModel.diff(oldKey), u.removed));
+  servis.yay('dosyaSurumu', { id, eski: u.kaynakModifiedTime, yeni: u.modifiedTime });   // A2: no subscriber yet
+  if (servis.penModel.state(oldKey) === 'hazir') {
+    servis.penModel.rebase(oldKey, newKey, u.pages, remainingDiff(u.sent, servis.penModel.diff(oldKey), u.removed));
     for (const m of mounted.values()) if (m.pdf && fileKey(m.pdf) === newKey) m.layer?.();
-    saver.changed(id);
-    void saver.flush();   // the record follows the model now (nothing left: it goes)
+    servis.saver.changed(id);
+    void servis.saver.flush();   // the record follows the model now (nothing left: it goes)
   } else {
-    void saver.uploaded(id, u.modifiedTime, u.sent, u.removed);
+    void servis.saver.uploaded(id, u.modifiedTime, u.sent, u.removed);
   }
   renderTools();
 }
@@ -3151,7 +3115,7 @@ async function fileUploaded(u: Uploaded): Promise<void> {
 function moveVersion(id: string, oldMt: string, newMt: string): void {
   if (oldMt === newMt) return;
   metin?.unut(id);   // task 6.3b: read again on the next search
-  void ocrKaynak?.then(k => k.unut(id), () => {});   // task 6.4c-3
+  void servis.ocrKaynak?.then(k => k.unut(id), () => {});   // task 6.4c-3
   const move = (f: { modifiedTime?: string } | null) => { if (f?.modifiedTime === oldMt) f.modifiedTime = newMt; };
   const movePage = (p: BookPage) => { if (p.dosyaId === id) move(p); };
   pages.forEach(movePage);
@@ -3167,16 +3131,16 @@ function moveVersion(id: string, oldMt: string, newMt: string): void {
       if (m) for (const list of Object.values(m)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === id) move(f);
     }, () => {});
   }
-  const name = penFileNames.get(from);
-  if (name !== undefined) { penFileNames.delete(from); penFileNames.set(to, name); }
+  const name = servis.penFileNames.get(from);
+  if (name !== undefined) { servis.penFileNames.delete(from); servis.penFileNames.set(to, name); }
 }
 
 // Task 5.6: adding pages at the end of a file (ozeteEkle.ts) goes through the pen's queue and cache.
 // Task 5.7: a new ozet.pdf (konuyaEkle.ts): its bytes into the cache, the topics are listed again.
 export function sayfaEklemeOrtami(): Pick<KonuEklemeOrtami, 'deps' | 'sirada' | 'degisti' | 'yeniDosya' | 'konuDegisti'> {
   return {
-    deps: uploadDeps, sirada: (id, job) => uploader.sirada(id, job), degisti: pagesAdded,
-    yeniDosya: async f => { await putPdf(f.id, f.modifiedTime, f.bytes); latestVersion.set(f.id, f.modifiedTime); },
+    deps: servis.uploadDeps, sirada: (id, job) => servis.uploader.sirada(id, job), degisti: pagesAdded,
+    yeniDosya: async f => { await putPdf(f.id, f.modifiedTime, f.bytes); servis.latestVersion.set(f.id, f.modifiedTime); },
     // a topic folder got a new file: every topic is listed again when it opens (a cheap listing).
     // An open reader on that topic lists it again after the adding (task 5.8g, refreshTopic).
     konuDegisti: () => topicCache.clear(),
@@ -3189,11 +3153,11 @@ export function sayfaEklemeOrtami(): Pick<KonuEklemeOrtami, 'deps' | 'sirada' | 
 // afterAdding (task 5.8g, refreshList); the pen record is fine: the old pages keep their numbers.
 async function pagesAdded(s: EklenenSayfalar): Promise<void> {
   await putPdf(s.fileId, s.modifiedTime, s.bytes);
-  latestVersion.set(s.fileId, s.modifiedTime);
+  servis.latestVersion.set(s.fileId, s.modifiedTime);
   // task 5.8g: an open reader draws this file from the new version (the old pages are the same in it)
   content?.newVersion(s.fileId, s.modifiedTime);
   metin?.unut(s.fileId);   // task 6.3b
-  void ocrKaynak?.then(k => k.unut(s.fileId), () => {});   // task 6.4c-3
+  void servis.ocrKaynak?.then(k => k.unut(s.fileId), () => {});   // task 6.4c-3
   const has = (p: BookPage) => p.dosyaId === s.fileId;
   for (const [k, v] of [...pageCache]) if (v.pages.some(has)) pageCache.delete(k);
   if (prepared?.pages.some(has)) prepared = null;
@@ -3202,25 +3166,27 @@ async function pagesAdded(s: EklenenSayfalar): Promise<void> {
       if (m) for (const list of Object.values(m)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === s.fileId) f.modifiedTime = s.modifiedTime;
     }, () => {});
   }
+  servis.yay('sayfalarDegisti', { id: s.fileId });   // A2: no subscriber yet
 }
 
 // The uploader's status → tool bar; errors and "offline" told once as a toast, success when the reader is closed
 function uploadStatus(s: UploadStatus): void {
-  saveState = s;
+  servis.saveState = s;
   if (s.tur === 'hata' || s.tur === 'cevrimdisi') {
     const text = s.tur === 'hata' ? s.mesaj : dilT('okuyucu.kalemCevrimdisi');
-    if (text !== lastSaveToast) { lastSaveToast = text; toast(text); }
+    if (text !== servis.lastSaveToast) { servis.lastSaveToast = text; toast(text); }
   } else if (s.tur === 'kaydedildi') {
-    lastSaveToast = '';
+    servis.lastSaveToast = '';
     if (!open) toast(dilT('okuyucu.kalemKaydedildi'));
   }
   renderTools();
+  servis.yay('kayitDurumu', s);   // A2: no subscriber yet
 }
 
 // The device's store failed: told once (the strokes stay in memory while the reader is open)
 function warnStore(): void {
-  if (storeWarned) return;
-  storeWarned = true;
+  if (servis.storeWarned) return;
+  servis.storeWarned = true;
   toast(dilT('okuyucu.kalemCihazYok'));
   renderTools();
 }
@@ -3239,7 +3205,7 @@ function relayer(key: string, pdfPage: number): void {
 function undoRedo(redo: boolean): void {
   if (!open) return;
   pen.cancel();
-  const c = redo ? penModel.redo(yerGorunumu) : penModel.undo(yerGorunumu);
+  const c = redo ? servis.penModel.redo(yerGorunumu) : servis.penModel.undo(yerGorunumu);
   renderTools();
   if (!c) return;
   for (const key of new Set(c.places.map(p => p.key))) changed(fileIdOf(key));
@@ -3264,7 +3230,7 @@ function onScreen(c: Place): boolean {
 // 6.5-3: {sayfa} is the number with the Turkish locative (12'de) in Turkish, the plain number in English
 function whereText(c: Place, redo: boolean): string {
   const i = pages.findIndex(p => p.pdfSayfa === c.page + 1 && pageKind(p) === 'pdf' && fileKey(p) === c.key);
-  const n = i >= 0 ? i + 1 : c.page + 1, name = i >= 0 ? undefined : penFileNames.get(c.key);
+  const n = i >= 0 ? i + 1 : c.page + 1, name = i >= 0 ? undefined : servis.penFileNames.get(c.key);
   const d = { sayfa: dil() === 'tr' ? locative(n) : String(n), ad: name ?? '' };
   if (name) return dilT(redo ? 'okuyucu.yinelendiDosya' : 'okuyucu.geriAlindiDosya', d);
   return dilT(redo ? 'okuyucu.yinelendi' : 'okuyucu.geriAlindi', d);
@@ -3277,32 +3243,31 @@ function loadVisibleFiles(): void {
   for (const [i, m] of mounted) if (m.pdf && isVisible(i)) loadFile(m.pdf);
 }
 
-// file key → its name (for the undo toast when the file is not open now)
-const penFileNames = new Map<string, string>();
+// file key → its name (for the undo toast when the file is not open now): servis.penFileNames (A2)
 
 // quiet (task 4.7c): reading mode, the file has Defter notes; it is read for the Apple Pencil's
 // pressure (only pdf-lib gives it), its layer then draws from the model. A failure there is not
 // told (the page keeps the pdf.js strokes) until the pen is turned on.
 function loadFile(p: BookPage, quiet = false): void {
   const key = fileKey(p);
-  if (p.ad) penFileNames.set(key, p.ad);
-  if (penModel.state(key)) {
+  if (p.ad) servis.penFileNames.set(key, p.ad);
+  if (servis.penModel.state(key)) {
     if (!quiet) tellError(p, key);   // it failed in reading mode: told now, once
     return;
   }
   const my = session;
-  void penModel.ensure(key, async () => new Uint8Array(await getPdf(p.dosyaId!, p.modifiedTime!)), () => pendingStore.get(p.dosyaId!)).then(() => {
+  void servis.penModel.ensure(key, async () => new Uint8Array(await getPdf(p.dosyaId!, p.modifiedTime!)), () => servis.pendingStore.get(p.dosyaId!)).then(() => {
     if (!open || my !== session) return;
-    if (penModel.state(key) === 'hata') {
+    if (servis.penModel.state(key) === 'hata') {
       if (!quiet || penOn) tellError(p, key);
     } else {
       for (const m of mounted.values()) if (m.pdf && fileKey(m.pdf) === key) m.layer?.();
       // task 4.8a: a pending record was applied
-      const r = penModel.restored(key);
+      const r = servis.penModel.restored(key);
       if (r) {
-        if (restoreTold !== session) { restoreTold = session; toast(dilT('okuyucu.kalemGeriYuklendi')); }
+        if (servis.restoreTold !== session) { servis.restoreTold = session; toast(dilT('okuyucu.kalemGeriYuklendi')); }
         // made against another version: written again (now against this one, marked baskaSurum)
-        if (r.kaynakModifiedTime !== p.modifiedTime) saver.changed(p.dosyaId!);
+        if (r.kaynakModifiedTime !== p.modifiedTime) servis.saver.changed(p.dosyaId!);
         uploadNow([p.dosyaId!]);   // task 4.8b: left from before → tried once now
       }
     }
@@ -3313,7 +3278,7 @@ function loadFile(p: BookPage, quiet = false): void {
 
 // The file's error, once (takeError)
 function tellError(p: BookPage, key: string): void {
-  const err = penModel.takeError(key);
+  const err = servis.penModel.takeError(key);
   if (err instanceof SessionExpired) { closeOkuyucu(); return; }
   if (!err) return;
   console.warn(`Kalem: "${p.ad}" okunamadı.`, err);
@@ -3329,6 +3294,6 @@ export function okuyucuYolTasi(kitapId: string, eski: string, yeni: string): voi
   if (book?.id === kitapId && topic?.klasor === eski) { topic.klasor = yeni; konumuBul(); }
 }
 export async function konuSayfaIsiVar(kitapId: string, yol: string): Promise<boolean> {
-  if (book?.id === kitapId && topic?.klasor === yol && sayfaIsiDosyalari.size) return true;
+  if (book?.id === kitapId && topic?.klasor === yol && servis.sayfaIsiDosyalari.size) return true;
   return (await islerKesin()).some(is => is.kitapId === kitapId && is.konu === yol);
 }
