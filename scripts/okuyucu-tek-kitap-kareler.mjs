@@ -214,6 +214,25 @@ async function state(page, s) {
     const color = page.locator('#oTools [data-pop="renk"]');
     if (!await color.isVisible()) return 'Bu boyda renkler çubukta doğrudan gösteriliyor; renk balonu düğmesi gizli.';
     await color.click();
+  } else if (s === 'S5b') {
+    // A1 addition: pen on, pen toolbar without a popover, one real pen stroke on the visible page.
+    await page.locator('#oPenBtn').click();
+    await page.locator('#oTools .o-durum-yuva .o-tipucu').waitFor(); // sample status, after real model load
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('show'));
+    await page.evaluate(() => {
+      const s = document.querySelector('#oScroll').getBoundingClientRect();
+      const p = [...document.querySelectorAll('#okuyucu .o-page')].find(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > s.top + 180 && r.top < s.bottom - 180; });
+      if (!p) throw new Error('Çizmek için görünür sayfa yok.');
+      const r = p.getBoundingClientRect(), x = r.left + r.width * .3, y = Math.max(s.top, r.top) + 150;
+      const el = document.elementFromPoint(x, y);
+      for (let k = 0; k <= 13; k++) {
+        const type = k === 0 ? 'pointerdown' : k === 13 ? 'pointerup' : 'pointermove';
+        el.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, clientX: x + Math.min(k, 12) * 7, clientY: y + Math.min(k, 12) * 2, pressure: .5, buttons: k === 13 ? 0 : 1, bubbles: true, cancelable: true }));
+      }
+    });
+    await page.locator('#oPages svg.o-cizim:not(.canli) path').first().waitFor();
+    await page.waitForTimeout(650);
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('show'));
   } else if (s === 'S6') {
     await page.locator('#oAraBtn').click(); await page.locator('#oAraKutu').fill('logic');
     await page.waitForFunction(() => { const e = document.querySelector('#oAraSayac'); return /\d/.test(e.textContent) && !document.querySelector('#oAraSonraki').disabled; });
@@ -255,8 +274,9 @@ export async function main(args = process.argv.slice(2)) {
   DEV = args.includes('--dev');
   if (DEV && PORT !== 5211) throw new Error('--dev yalnız A0_PORT=5211 ile çalışır (5210 dist/preview içindir).');
   const states = option('--sadece')?.split(',') ?? (DEV ? ['S9'] : ['S1', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10']);
+  // S5b (A1) is a separate baseline (temel-s5b-1/2): only with --sadece S5b, so the default 88 records stay unchanged.
   const sizes = option('--boy') ? [option('--boy')] : ['390x844', '820x1180', '1180x820', '1920x1080'];
-  if (states.some(s => !/^S(1b|[1-9]|10)$/.test(s)) || sizes.some(s => !/^\d+x\d+$/.test(s))) throw new Error('Geçersiz durum veya boy.');
+  if (states.some(s => !/^S(1b|5b|[1-9]|10)$/.test(s)) || sizes.some(s => !/^\d+x\d+$/.test(s))) throw new Error('Geçersiz durum veya boy.');
   mkdirSync(out, { recursive: true });
   const server = await startPreview(DEV); const browsers = [];
   const records = [], started = Date.now();
@@ -293,7 +313,7 @@ export async function main(args = process.argv.slice(2)) {
         else {
           // Negative control changes only this isolated browser DOM, never a repository file.
           if (process.env.A0_NEGATIF === '1') await page.addStyleTag({ content: '#okuyucu .o-top{background:#ff00ff!important}' });
-          if (s === 'S5' && width < 600) await paintBarrier(page);
+          if ((s === 'S5' && width < 600) || s === 'S5b') await paintBarrier(page); // S5b: the close button kept 4 AA edge pixels (2 levels) at wide sizes without it
           const bytes = await settle(page); writeFileSync(join(out, rec.ad + '.png'), bytes); rec.sha256 = sha(bytes);
         }
         delete rec.hata; break;

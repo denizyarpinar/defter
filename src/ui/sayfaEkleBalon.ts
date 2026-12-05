@@ -1,6 +1,7 @@
 import { t, type Anahtar } from '../dil';
 import { DESENLER, type Desen, type Yon } from '../defter/bosSayfa';
 import { geriGetirMetni, isSuruyorMetni, silMetni, type SilmeHedefi, type Taraf, type YapistirHedefi } from './sayfaEkleDurumu';
+import type { OkuyucuDom } from '../okuma/okuyucuDom';
 
 // Task 6.S-4: "Sayfa ekle" (+) in the reader's material bar (index.html #oSayfaEkle) and its popover (6.H1b's o-balon,
 // as TemizDugme): Önüne / Arkasına, three patterns with a small preview (a tap starts the adding), "Bu sayfayı
@@ -47,8 +48,11 @@ export interface SayfaEkleOlay {
   geriAl(h: YapistirHedefi & { tur: 'geriAl' }): void;
 }
 
+// Two books, step A1: the button and the popover's id come from the reader (okuyucuDom.ts), read once when built
+export type SayfaEkleOgeleri = Pick<OkuyucuDom, 'sayfaEkle' | 'balonIdleri'>;
+
 export class SayfaEkleBalon {
-  private btn = document.querySelector<HTMLButtonElement>('#oSayfaEkle')!;
+  private btn: HTMLButtonElement;
   private pop = document.createElement('div');
   private cover = document.createElement('div');
   private yon: Yon = 'sonra';
@@ -58,9 +62,10 @@ export class SayfaEkleBalon {
   private yuzde: string | null = null;
   private acilis = 0;
 
-  constructor(private olay: SayfaEkleOlay) {
+  constructor(dom: SayfaEkleOgeleri, private olay: SayfaEkleOlay) {
+    this.btn = dom.sayfaEkle;
     this.pop.className = 'o-balon o-sekle-balon';
-    this.pop.id = 'oSayfaEkleBalon';
+    this.pop.id = dom.balonIdleri.sayfaEkle;
     this.pop.setAttribute('role', 'dialog');
     this.pop.setAttribute('aria-label', t('sayfaBalon.baslik'));
     this.pop.hidden = true;

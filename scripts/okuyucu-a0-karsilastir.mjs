@@ -1,8 +1,9 @@
 // A0: one command for the later split steps (A1-A5). Builds dist, then compares against the A0 baselines:
 // 1) single-book screenshots (dist/preview, port 5210) vs A0/temel-1, 2) S9 "Temiz yazı sahte" (Vite dev,
-// port 5211) vs A0/temel-s9-dev-1, 3) behaviour trace vs A0/iz-1.json, 4) the 21 e2e scripts vs A0/e2e/taban.json
+// port 5211) vs A0/temel-s9-dev-1, 2b) S5b pen toolbar + stroke (dist, port 5210; added in A1, own baseline
+// A0/temel-s5b-1, the 88 records above are unchanged), 3) behaviour trace vs A0/iz-1.json, 4) the 21 e2e scripts vs A0/e2e/taban.json
 // (pass/fail per script; a script that already failed in the baseline is not a new error).
-// Usage: node scripts/okuyucu-a0-karsilastir.mjs <new output folder under A0> [--sadece kareler,s9,iz,e2e] [--e2e ad1,ad2]
+// Usage: node scripts/okuyucu-a0-karsilastir.mjs <new output folder under A0> [--sadece kareler,s9,s5b,iz,e2e] [--e2e ad1,ad2]
 // (--e2e runs only the named e2e scripts; a partial e2e run is a quick check, not the full gate.)
 // Exit 0: everything equal to the baseline. Exit 1: a difference or an error; see <output>/sonuc.json.
 // No repository file is written (only dist/ by the build); all output stays below the A0 folder.
@@ -20,10 +21,10 @@ const NEEDS_PREVIEW = ['surukle', 'coklu-ozet', 'konu-tasi'];
 
 const args = process.argv.slice(2);
 const out = args[0] && !args[0].startsWith('--') ? resolve(args[0]) : null;
-const only = (() => { const i = args.indexOf('--sadece'); return i < 0 ? ['kareler', 's9', 'iz', 'e2e'] : args[i + 1].split(','); })();
+const only = (() => { const i = args.indexOf('--sadece'); return i < 0 ? ['kareler', 's9', 's5b', 'iz', 'e2e'] : args[i + 1].split(','); })();
 const e2eOnly = (() => { const i = args.indexOf('--e2e'); return i < 0 ? null : args[i + 1].split(','); })();
-if (!out) throw new Error('Kullanım: node scripts/okuyucu-a0-karsilastir.mjs <A0 altında yeni klasör> [--sadece kareler,s9,iz,e2e]');
-const protectedDirs = ['temel-1', 'temel-2', 'temel-s9-dev-1', 'temel-s9-dev-2', 'e2e'].map(p => resolve(A0, p));
+if (!out) throw new Error('Kullanım: node scripts/okuyucu-a0-karsilastir.mjs <A0 altında yeni klasör> [--sadece kareler,s9,s5b,iz,e2e]');
+const protectedDirs = ['temel-1', 'temel-2', 'temel-s9-dev-1', 'temel-s9-dev-2', 'temel-s5b-1', 'temel-s5b-2', 'e2e'].map(p => resolve(A0, p));
 if (!out.startsWith(A0 + sep) || protectedDirs.some(p => out === p || out.startsWith(p + sep))) throw new Error('Çıktı A0 altında yeni bir klasör olmalı; taban klasörlerinin üzerine yazılamaz.');
 mkdirSync(out, { recursive: true });
 
@@ -62,6 +63,9 @@ if (only.includes('kareler')) {
 }
 if (only.includes('s9')) {
   results.push(await run('s9-dev', node, ['scripts/okuyucu-tek-kitap-kareler.mjs', '--dev', '--karsilastir', join(A0, 'temel-s9-dev-1'), '--cikti', join(out, 's9-dev')], { env: { A0_PORT: '5211' } })); save();
+}
+if (only.includes('s5b')) {
+  results.push(await run('s5b', node, ['scripts/okuyucu-tek-kitap-kareler.mjs', '--sadece', 'S5b', '--karsilastir', join(A0, 'temel-s5b-1'), '--cikti', join(out, 's5b')], { env: { A0_PORT: '5210' } })); save();
 }
 if (only.includes('iz')) {
   results.push(await run('iz', node, ['scripts/okuyucu-davranis-izi.mjs', '--cikti', join(out, 'iz.json'), '--karsilastir', join(A0, 'iz-1.json')], { env: { A0_PORT: '5210' } })); save();

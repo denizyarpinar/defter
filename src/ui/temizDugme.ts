@@ -1,6 +1,7 @@
 import { t, type Anahtar } from '../dil';
 import type { Stil } from '../elYazisi/basici';
 import { dugmeMetni, kisaMetin, type Sayac } from '../elYazisi/temizGorunum';
+import type { OkuyucuDom } from '../okuma/okuyucuDom';
 
 // Task 6.4e-2: "Temiz yazı (3/8)" in the reader's tab bar, next to "El yazısını oku" (index.html #oTemizGrup).
 // One tap: clean handwriting ↔ the original (aria-pressed, like "Çözümü göster"). ≤ 1024 px only the icon and
@@ -13,17 +14,23 @@ const stilAdi = (s: Stil) => t(STIL_ANAHTARI[s]);
 
 export interface TemizDugmeDurumu { gorunur: boolean; basili: boolean; sayac: Sayac; stil: Stil }
 
+// Two books, step A1: the buttons and the popover's id come from the reader (okuyucuDom.ts), read once when built
+export type TemizDugmeOgeleri = Pick<OkuyucuDom, 'temizGrup' | 'temiz' | 'temizStil' | 'balonIdleri'>;
+
 export class TemizDugme {
-  private grup = document.querySelector<HTMLElement>('#oTemizGrup')!;
-  private btn = document.querySelector<HTMLButtonElement>('#oTemiz')!;
-  private stilBtn = document.querySelector<HTMLButtonElement>('#oTemizStil')!;
+  private grup: HTMLElement;
+  private btn: HTMLButtonElement;
+  private stilBtn: HTMLButtonElement;
   private pop = document.createElement('div');
   private cover = document.createElement('div');
   private stil: Stil = 'tukenmez';
 
-  constructor(after: HTMLElement, private olay: { degistir(): void; stil(s: Stil): void }) {
+  constructor(dom: TemizDugmeOgeleri, after: HTMLElement, private olay: { degistir(): void; stil(s: Stil): void }) {
+    this.grup = dom.temizGrup;
+    this.btn = dom.temiz;
+    this.stilBtn = dom.temizStil;
     this.pop.className = 'o-balon o-temiz-balon';
-    this.pop.id = 'oTemizBalon';
+    this.pop.id = dom.balonIdleri.temiz;
     this.pop.setAttribute('role', 'dialog');
     this.pop.setAttribute('aria-label', t('okuyucu.temizStil'));
     this.pop.hidden = true;

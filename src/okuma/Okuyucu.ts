@@ -81,6 +81,7 @@ import { autoTopicStatus, cycleStatus, markChapterPage, markTopicPage, type Resu
 import { MetinOnbellek } from './metinOnbellek';
 import type { Dikdortgen } from './metinAra';
 import { OkuyucuArama } from './okuyucuArama';
+import { okuyucuDom } from './okuyucuDom';
 import { OkumaIzni, okumaGorunur } from '../ocr/okumaIzni';
 import type { DriveOcrKaynak } from '../ocr/okuyucuOcrKaynak';
 import type { OcrKayit } from '../ocr/kayit/sema';
@@ -113,7 +114,8 @@ const PEN_LAYER = penLayerMode();   // task 4.5: ?cizimKontrol=1 / ?defterNot=go
 const MAX_WIDTH = 760;   // prototype #pdfView: min(760px, 100vw − 32px)
 const SIDE = 16;
 
-const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+// Two books, step A1: reader A's elements from the document, ids unchanged (okuyucuDom.ts; each read looks the element up)
+const dom = okuyucuDom(document, '');
 
 interface Mounted {
   release(): void;
@@ -347,7 +349,7 @@ let photoBox: FotoDurumKutusu;
 
 export function initOkuyucu(yer: () => DriveLocation | null): void {
   driveLocation = yer;
-  photoBox = new FotoDurumKutusu($('#oBar'));
+  photoBox = new FotoDurumKutusu(dom.bar);
   // task 4.8c, development only (not in the build): window.defterSurumler() lists the open PDF's revisions
   if (import.meta.env.DEV) {
     void import('../drive/surumler').then(m => m.installRevisionHelper(() => {
@@ -380,7 +382,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     }));
   }
   // task 6.4c-4: "El yazısını oku" opens the handwriting panel (lazy; the button only with okumaIzni)
-  $('#oOku').addEventListener('click', () => {
+  dom.oku.addEventListener('click', () => {
     okumaPaneli ??= import('../ocr/okuyucuPanel').then(m => m.installReaderOcr(() => {
       const p = pages[focusPage()], loc = driveLocation();
       if (!open || !content || !loc || !p?.dosyaId || !p.modifiedTime || pageKind(p) !== 'pdf' || isSampleId(p.dosyaId) || pen.isDrawing()) return null;
@@ -390,9 +392,9 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     }, { okundu: temizOkundu, duzenlenebilir: () => okumaIzni.simdi(), duzeltildi: temizDuzeltildi }));
     okumaPaneli.then(p => p.ac(), e => { okumaPaneli = null; console.warn('El yazısı paneli yüklenemedi.', e); toast(dilT('okuyucu.okumaPaneliAcilamadi')); });
   });
-  $('#oClose').addEventListener('click', closeOkuyucu);
-  installOkuyucuKaydirma($('#okuyucu'));   // task 6.K5b-4: the page itself never moves under the reader
-  arama = new OkuyucuArama({
+  dom.close.addEventListener('click', closeOkuyucu);
+  installOkuyucuKaydirma(dom.okuyucu);   // task 6.K5b-4: the page itself never moves under the reader
+  arama = new OkuyucuArama(dom, {
     pages: () => pages,
     metin: () => metin,
     focusPage,
@@ -405,7 +407,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     },
     okumaVar: () => okumaIzni.simdi(),
   });
-  const scroller = $('#oScroll');
+  const scroller = dom.scroll;
   let raf = 0;
   scroller.addEventListener('scroll', () => {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); });
@@ -457,30 +459,30 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   });
 
   // surum 2: tabs, file chooser, solution (all stay on the same topic)
-  $('#oTabs').addEventListener('click', e => {
+  dom.tabs.addEventListener('click', e => {
     const kind = (e.target as HTMLElement).closest<HTMLElement>('[data-kind]')?.dataset.kind as MaterialKind | undefined;
     if (!topic || !kind || kind === topic.kind) return;
     topic.kind = kind; topic.fileIndex = 0; topic.solution = false;
     const mark = savedMark(topic);   // the material opens where the reader left it
     void showMaterial(mark && useMark(topic, mark));
   });
-  const select = $<HTMLSelectElement>('#oFile');
+  const select = dom.file;
   select.addEventListener('change', () => {
     if (!topic) return;
     topic.fileIndex = Number(select.value); topic.solution = false;
     void showMaterial();
   });
-  $('#oSol').addEventListener('click', () => {
+  dom.sol.addEventListener('click', () => {
     if (!topic) return;
     topic.solution = !topic.solution;
     void showMaterial();
   });
   // Task 6.K6b: the open file to the trash (in a validated Drive context; hidden with the pen on)
-  $('#oCop').addEventListener('click', () => { void dosyayiCopeAt(); });
+  dom.cop.addEventListener('click', () => { void dosyayiCopeAt(); });
   // Task 5.8a: "Fotoğraf ekle" (draft, writes nothing). The picker opens inside the tap (iPad Safari),
   // the panel (a lazy import) after the photos are chosen.
-  const fotoInput = $<HTMLInputElement>('#oFotoInput');
-  $('#oFoto').addEventListener('click', () => { if (topic) fotoInput.click(); });
+  const fotoInput = dom.fotoInput;
+  dom.foto.addEventListener('click', () => { if (topic) fotoInput.click(); });
   fotoInput.addEventListener('change', () => {
     const files = [...(fotoInput.files ?? [])];
     fotoInput.value = '';   // the same photo can be chosen again
@@ -489,7 +491,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   // Task 5.10e: "Dosya ekle" (5.10h: always shown, the ?dosyaEkle=1 lock removed). The picker opens inside the tap; the file is prepared
   // (dosyaHazirla) before the panel: a refused one only gets a toast.
   // Task 5.10g: several files can be chosen; images go to the panel as a list (one PDF).
-  const dosyaBtn = $('#oDosya'), dosyaInput = $<HTMLInputElement>('#oDosyaInput');
+  const dosyaBtn = dom.dosya, dosyaInput = dom.dosyaInput;
   dosyaInput.accept = DOSYA_ACCEPT;
   dosyaBtn.addEventListener('click', () => { if (topic) dosyaInput.click(); });
   dosyaInput.addEventListener('change', () => {
@@ -499,13 +501,13 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   });
 
   // Kitap / PDF; the choice is remembered
-  $('#oMode').addEventListener('click', e => {
+  dom.mode.addEventListener('click', e => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m as Mode | undefined;
     if (m) setMode(m);
   });
   renderMode();
 
-  bookView = new BookView($('#oKitap'), $('#oSpread'), {
+  bookView = new BookView(dom.kitap, dom.spread, {
     count: () => pages.length,
     ratio: i => ratios[i],
     kind: i => pageKind(pages[i]),
@@ -516,20 +518,20 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   kitapGozlem = new ResizeObserver(kitapDuzenIste);   // task 6.S-2
 
   // Zoom + book mode taps: a tap on the side turns the page, a swipe too (only at 100 %)
-  const area = $('#oKitap');
+  const area = dom.kitap;
   // task 6.S-4b: the page being read in book mode = the side last touched (a tap, the pen); only read here
   area.addEventListener('pointerdown', e => {
     const s = (e.target as HTMLElement).closest<HTMLElement>('.o-sheet[data-i]');
     if (s) dokunulanSayfa = Number(s.dataset.i);
   }, { capture: true, passive: true });
-  zoom = new ZoomController($('#okuyucu'), area, $('#oZoom'), scroller, $('#oPages'), {
+  zoom = new ZoomController(dom.okuyucu, area, dom.zoom, scroller, dom.pages, {
     mode: () => mode,
     hasPages: () => open && pages.length > 0,
     pdfZoom: (_z, x, y) => applyPdfZoom(x, y),
     settled: sharpen,
     tap: x => {
       if (penOn) return false;   // pen mode: the page stays (slider, contents, arrow keys still turn it)
-      const r = $('#oSpread').getBoundingClientRect();   // the open book (taps turn only at 100 %)
+      const r = dom.spread.getBoundingClientRect();   // the open book (taps turn only at 100 %)
       const zone = tapZone(x, { left: r.left, width: r.width, pages: bookView?.single ? 1 : 2 });
       if (zone === 'middle') return false;
       bookView?.flip(zone === 'next' ? 1 : -1);
@@ -543,7 +545,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   });
 
   // Task 4.6: pen button, tool bar, live drawing
-  toolbar = new PenToolbar($('#oTools'), {
+  toolbar = new PenToolbar(dom.tools, {
     elModu: () => pen.setElModu(!pen.elModu),
     close: () => setPen(false),
     undo: () => undoRedo(false),
@@ -551,14 +553,14 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     save: () => uploadNow(),
     toolChanged: () => { pen.hideCursor(); showTool(); },
   });
-  $('#oPenBtn').addEventListener('click', () => setPen(!penOn));
+  dom.penBtn.addEventListener('click', () => setPen(!penOn));
   // task 6.4e-2: Temiz yazı ↔ Orijinal, and its style
-  temizDugme = new TemizDugme($('#oBar'), {
+  temizDugme = new TemizDugme(dom, dom.bar, {
     degistir: () => temizTercihDegisti({ ...temizTercih, acik: !temizTercih.acik }),
     stil: (st: Stil) => temizTercihDegisti({ ...temizTercih, stil: st }),
   });
   // task 6.S-4: a blank page before / after the page on screen
-  sayfaEkleBalon = new SayfaEkleBalon({
+  sayfaEkleBalon = new SayfaEkleBalon(dom, {
     bilgi: sayfaBalonBilgisi,
     ekle: (y, d, t) => { void bosSayfaEkleBasla(y, d, t); },
     sil: h => { void sayfaSilBasla(h); },
@@ -615,7 +617,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   });
 
   // Page slider: the bubble shows where you'd land, the reader follows while dragging
-  const slider = $<HTMLInputElement>('#oSlider');
+  const slider = dom.slider;
   let jump = 0;
   slider.addEventListener('input', () => {
     sliding = true;
@@ -627,7 +629,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     // a jump still waiting for its frame goes now (fast flick, keyboard), before the value is set back
     if (jump) { cancelAnimationFrame(jump); jump = 0; goToPage(Number(slider.value) - 1); }
     sliding = false;
-    $('#oBubble').hidden = true;
+    dom.bubble.hidden = true;
     showPageNumber();
   };
   slider.addEventListener('change', endSlide);
@@ -635,13 +637,13 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
   slider.addEventListener('blur', endSlide);
 
   // Contents: units → topics
-  $('#oTocBtn').addEventListener('click', () => { if (tocOpen) closeToc(); else openToc(); });
-  $('#oTocClose').addEventListener('click', closeToc);
-  $('#oScrim').addEventListener('click', closeToc);
+  dom.tocBtn.addEventListener('click', () => { if (tocOpen) closeToc(); else openToc(); });
+  dom.tocClose.addEventListener('click', closeToc);
+  dom.scrim.addEventListener('click', closeToc);
   duzenleyici = new IcindekilerDuzenleyici({
-    liste: $('#oTocList'), durum: $('#oTocDurum'), baglam: () => icBaglam, yerDegisti: konumuKoru, yeniden: adlarDegisti
+    liste: dom.tocList, durum: dom.tocDurum, baglam: () => icBaglam, yerDegisti: konumuKoru, yeniden: adlarDegisti
   });
-  $('#oTocEdit').addEventListener('click', () => {
+  dom.tocEdit.addEventListener('click', () => {
     if (!book) return;
     if (duzenleyici.acik) { duzenleyici.kapat(); renderToc(); return; }
     const k = duzenleyici.dugme(book, true);
@@ -649,7 +651,7 @@ export function initOkuyucu(yer: () => DriveLocation | null): void {
     duzenleyici.ac(book);
     tocEditDugmesi();
   });
-  $('#oTocList').addEventListener('click', e => {
+  dom.tocList.addEventListener('click', e => {
     if (duzenleyici.acik) return;   // the edit mode has its own taps
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-u]');
     if (!b || !book) return;
@@ -672,7 +674,7 @@ function setMode(m: Mode): void {
 }
 
 function renderMode(): void {
-  $('#oMode').querySelectorAll<HTMLElement>('[data-m]').forEach(b => {
+  dom.mode.querySelectorAll<HTMLElement>('[data-m]').forEach(b => {
     b.classList.toggle('on', b.dataset.m === mode);
     b.setAttribute('aria-pressed', String(b.dataset.m === mode));
   });
@@ -680,10 +682,10 @@ function renderMode(): void {
 
 // Only the view of the current mode is shown.
 function showView(): void {
-  $('#oScroll').hidden = mode !== 'pdf';
-  $('#oKitap').hidden = mode !== 'kitap';
+  dom.scroll.hidden = mode !== 'pdf';
+  dom.kitap.hidden = mode !== 'kitap';
   // task 6.H1: book mode keeps the pen bar's room while the pen is off (styles.css), so the book never moves
-  $('#okuyucu').classList.toggle('mod-kitap', mode === 'kitap');
+  dom.okuyucu.classList.toggle('mod-kitap', mode === 'kitap');
 }
 
 // Build the current mode's view of `pages`, starting at page `start` (book mode: the spread's ofset, 6.S-4b).
@@ -692,11 +694,11 @@ function enterMode(start: number, ofset: 0 | 1 = 0): void {
   if (mode === 'pdf') {
     bookView?.clear();
     build();
-    $('#oScroll').scrollTop = layout.tops[start] - PAD_TOP;
+    dom.scroll.scrollTop = layout.tops[start] - PAD_TOP;
     update();
   } else {
-    $('#oPages').replaceChildren();
-    $('#oPages').style.height = '0';
+    dom.pages.replaceChildren();
+    dom.pages.style.height = '0';
     boxes = [];
     bookView?.show(start, book?.kapak.renk ?? '#24476b', ofset);
   }
@@ -706,7 +708,7 @@ function enterMode(start: number, ofset: 0 | 1 = 0): void {
 // spread may start at -1, an empty paper: then the right page).
 function focusPage(): number {
   if (mode === 'kitap') return bookView?.gorunen()[0] ?? 0;
-  const s = $('#oScroll');
+  const s = dom.scroll;
   return currentPage(layout, s.scrollTop, s.clientHeight);
 }
 
@@ -714,11 +716,11 @@ function showPageNumber(): void {
   if (!open || !pages.length) return;
   const cur = focusPage(), n = pages.length;
   // surum 1: the chapter of the current page; surum 2: the topic's title stays
-  if (!topic) $('#oChap').textContent = book!.bolumler[pages[cur].bolumIndex]?.baslik ?? '';
+  if (!topic) dom.chap.textContent = book!.bolumler[pages[cur].bolumIndex]?.baslik ?? '';
   const v = mode === 'kitap' && bookView ? bookView.gorunen() : [cur];
-  $('#oPno').textContent = v.length > 1 ? `${v[0] + 1}–${v[1] + 1} / ${n}` : `${cur + 1} / ${n}`;
-  $('#oFoot').hidden = n < 2;
-  const slider = $<HTMLInputElement>('#oSlider');
+  dom.pno.textContent = v.length > 1 ? `${v[0] + 1}–${v[1] + 1} / ${n}` : `${cur + 1} / ${n}`;
+  dom.foot.hidden = n < 2;
+  const slider = dom.slider;
   slider.max = String(n);
   if (!sliding) slider.value = String(cur + 1);
   recordReading(cur, v);
@@ -734,7 +736,7 @@ function recordReading(cur: number, shown: number[]): void {
   const b = book, p = pages[cur];
   if (!b || !p) return;
   // PDF mode: a page counts as seen when it is the current one, the last one also when the list is at its end
-  const s = $('#oScroll');
+  const s = dom.scroll;
   const atEnd = mode === 'pdf' && s.scrollTop + s.clientHeight >= s.scrollHeight - 2;
   const seen = (i: number) => shown.includes(i) || (atEnd && i === pages.length - 1);
   if (topic) {
@@ -762,7 +764,7 @@ function pageTitle(i: number): string {
 }
 
 function showBubble(): void {
-  const slider = $<HTMLInputElement>('#oSlider'), b = $('#oBubble');
+  const slider = dom.slider, b = dom.bubble;
   const i = Number(slider.value) - 1, n = pages.length;
   const title = pageTitle(i);
   b.textContent = title ? `s. ${i + 1} · ${title}` : `s. ${i + 1}`;
@@ -779,7 +781,7 @@ function goToPage(i: number): void {
   i = Math.max(0, Math.min(pages.length - 1, i));
   resetZoom();
   if (mode === 'pdf') {
-    $('#oScroll').scrollTop = layout.tops[i] - PAD_TOP;
+    dom.scroll.scrollTop = layout.tops[i] - PAD_TOP;
     update();
   } else bookView?.goTo(i);
 }
@@ -789,7 +791,7 @@ function goToPage(i: number): void {
 function goToMatch(i: number, k: Dikdortgen | null): void {
   if (!open || !pages.length || pen.isDrawing() || i < 0 || i >= pages.length) return;
   if (mode === 'pdf') {
-    const s = $('#oScroll'), h = layout.heights[i];
+    const s = dom.scroll, h = layout.heights[i];
     s.scrollTop = k ? layout.tops[i] + (k.y + k.h / 2) * h - s.clientHeight / 2 : layout.tops[i] - PAD_TOP;
     if (k && zoom.zoomed) s.scrollLeft = pageLeft + (k.x + k.w / 2) * width - s.clientWidth / 2;
     update();
@@ -806,12 +808,12 @@ const STATUS_ICON: Record<ChapterStatus, string> = { okunmadi: '•', okunuyor: 
 function openToc(): void {
   if (!book) return;
   renderToc();
-  $('#oToc').hidden = $('#oScrim').hidden = false;
+  dom.toc.hidden = dom.scrim.hidden = false;
   tocOpen = true;
-  $('#oTocBtn').setAttribute('aria-expanded', 'true');
+  dom.tocBtn.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => {
-    $('#okuyucu').classList.add('toc-open');
-    $('#oToc').querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'center' });
+    dom.okuyucu.classList.add('toc-open');
+    dom.toc.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'center' });
   });
 }
 
@@ -819,9 +821,9 @@ function closeToc(): void {
   if (!tocOpen) return;
   tocOpen = false;
   if (duzenleyici.acik) { duzenleyici.kapat(); tocEditDugmesi(); }
-  $('#okuyucu').classList.remove('toc-open');
-  $('#oTocBtn').setAttribute('aria-expanded', 'false');
-  setTimeout(() => { if (!tocOpen) $('#oToc').hidden = $('#oScrim').hidden = true; }, 260);
+  dom.okuyucu.classList.remove('toc-open');
+  dom.tocBtn.setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!tocOpen) dom.toc.hidden = dom.scrim.hidden = true; }, 260);
 }
 
 // surum 2: the topic chosen last; surum 1: the chapter of the page on screen.
@@ -832,7 +834,7 @@ function currentTopic(): { unit: number; topic: number } {
 
 // Task 6.K5a: "Düzenle" / "Bitti" (grey with a note when the book can't be edited; hidden in the sample library)
 function tocEditDugmesi(): void {
-  const btn = $<HTMLButtonElement>('#oTocEdit');
+  const btn = dom.tocEdit;
   const k = book ? duzenleyici.dugme(book, true) : null;
   btn.hidden = !k?.goster;
   btn.classList.toggle('gri', !!k && !k.acik);
@@ -859,7 +861,7 @@ function adlarDegisti(): void {
   const t = book?.uniteler[current.unit]?.konular[current.topic];
   if (topic && t && topic.klasor === (t.klasor ?? '') && topic.title !== t.baslik) {
     topic.title = t.baslik;
-    $('#oChap').textContent = t.baslik;
+    dom.chap.textContent = t.baslik;
   }
 }
 
@@ -875,7 +877,7 @@ function renderToc(): void {
     return `<li><button type="button" data-u="${ui}" data-t="${ti}"${on ? ' aria-current="true"' : ''}${empty ? ' class="empty"' : ''}>`
       + `<span class="o-tst st ${cls}" data-st title="${dilT('okuyucu.durumIpucu', { durum: label })}" aria-label="${label}">${STATUS_ICON[t.durum]}</span><span>${esc(t.baslik)}</span></button></li>`;
   }).join('')}</ol></section>`).join('');
-  $('#oTocList').innerHTML = html || `<p class="o-msg">${dilT('masa.konuYok')}</p>`;
+  dom.tocList.innerHTML = html || `<p class="o-msg">${dilT('masa.konuYok')}</p>`;
 }
 
 function chooseTopic(unit: number, ti: number): void {
@@ -927,13 +929,13 @@ export async function openOkuyucu(b: Book, folderId: string, unit: number, topic
   topic = null;
   zoom.reset();
 
-  $('#oBook').textContent = b.baslik;
-  $('#oChap').textContent = t.baslik;
-  $('#oPno').textContent = '';
+  dom.book.textContent = b.baslik;
+  dom.chap.textContent = t.baslik;
+  dom.pno.textContent = '';
   clearPages();
   renderBar();
   setMessage(dilT(v2 ? 'okuyucu.konuAciliyor' : 'okuyucu.sayfalarHazirlaniyor'));
-  const el = $('#okuyucu');
+  const el = dom.okuyucu;
   el.hidden = false;
   requestAnimationFrame(() => el.classList.add('show'));
   gorunurAlaniDuzelt('okuyucu açıldı');   // task 6.K5b-4: a page moved before (not while the keyboard is open) · dil-kontrol: yoksay
@@ -974,13 +976,13 @@ export function openOkuyucuDuzenle(b: Book, folderId: string, closed: () => void
   metin = new MetinOnbellek(content);
   topic = null;
   zoom.reset();
-  $('#oBook').textContent = b.baslik;
-  $('#oChap').textContent = dilT('okuyucu.icindekiler');
+  dom.book.textContent = b.baslik;
+  dom.chap.textContent = dilT('okuyucu.icindekiler');
   clearPages();
   renderBar();
   konusuzMod(true);
   setMessage(bosDurumMetni(b, !!icBaglam?.hasJson(b)));
-  const el = $('#okuyucu');
+  const el = dom.okuyucu;
   el.hidden = false;
   requestAnimationFrame(() => el.classList.add('show'));
   gorunurAlaniDuzelt('okuyucu açıldı');   // dil-kontrol: yoksay
@@ -992,13 +994,13 @@ export function openOkuyucuDuzenle(b: Book, folderId: string, closed: () => void
 
 function konusuzMod(on: boolean): void {
   konusuz = on;
-  $('#okuyucu').classList.toggle('o-konusuz', on);
+  dom.okuyucu.classList.toggle('o-konusuz', on);
 }
 
 // Task 6.K6a: a topic without materials (pen, search and Kitap/PDF hidden in CSS); null: off
 function materyalsizMod(d: BosKonuDurumu | null): void {
   bosDurum = d;
-  $('#okuyucu').classList.toggle('o-materyalsiz', !!d);
+  dom.okuyucu.classList.toggle('o-materyalsiz', !!d);
 }
 
 // Task 6.K5b-3: the desk's contents page shows "İçindekileri düzenle" by the same rule as the panel's "Düzenle"
@@ -1050,7 +1052,7 @@ async function openTopic(unit: number, topicIndex: number, resume?: Resume): Pro
   releaseAll();
   clearPages();
   renderBar();
-  $('#oChap').textContent = t.baslik;
+  dom.chap.textContent = t.baslik;
   setMessage(dilT('okuyucu.konuAciliyor'));
   try {
     // task 6.6-3c: a path that isn't there → the context looks for the Konu-NN once (konuAra.ts)
@@ -1155,7 +1157,7 @@ async function cached(key: string, build: () => Promise<BookPage[]>, my: number)
 // Tabs (only the materials that exist), file chooser and solution button.
 // Task 5.10g: on a narrow bar the tabs scroll in their strip; the open one is kept in sight
 function showSelectedTab(): void {
-  const tabs = $('#oTabs'), sel = tabs.querySelector<HTMLElement>('[aria-selected="true"]');
+  const tabs = dom.tabs, sel = tabs.querySelector<HTMLElement>('[aria-selected="true"]');
   if (!sel || tabs.scrollWidth <= tabs.clientWidth) return;
   const t = tabs.getBoundingClientRect(), r = sel.getBoundingClientRect();
   if (r.left < t.left) tabs.scrollLeft += r.left - t.left;
@@ -1166,8 +1168,8 @@ function showSelectedTab(): void {
 function okuDugmesi(): void {
   const t = topic, drive = !isSampleId(folder) && !!driveLocation();
   const goster = () => {
-    $('#oOku').hidden = !okumaGorunur({ ornek: !drive, acik: okumaIzni.simdi(), pdfVar: !!topic && topic.kind !== null, kalemAcik: penOn });
-    if ($('#oOku').hidden) void okumaPaneli?.then(p => p.kapat(), () => {});
+    dom.oku.hidden = !okumaGorunur({ ornek: !drive, acik: okumaIzni.simdi(), pdfVar: !!topic && topic.kind !== null, kalemAcik: penOn });
+    if (dom.oku.hidden) void okumaPaneli?.then(p => p.kapat(), () => {});
   };
   goster();
   if (t && drive && !okumaIzni.simdi()) void okumaIzni.acik().then(a => { if (a && open && topic === t) goster(); });
@@ -1304,17 +1306,17 @@ export function okuyucuOturumKapandi(): void {
 }
 
 function renderBar(): void {
-  const bar = $('#oBar');
+  const bar = dom.bar;
   bar.hidden = !topic;
   if (!topic) return;
   const t = topic;
   // task 6.K6a: a topic without materials: the add buttons by bosKonu.ts (grey without a folder)
-  for (const [id, d] of [['#oFoto', bosDurum?.foto], ['#oDosya', bosDurum?.dosya]] as const) {
-    const btn = $<HTMLButtonElement>(id);
+  for (const [alan, d] of [['foto', bosDurum?.foto], ['dosya', bosDurum?.dosya]] as const) {
+    const btn = dom[alan];
     btn.disabled = t.kind === null && !!d && !d.aktif;
-    btn.title = (btn.disabled && d?.not) || dilT(id === '#oFoto' ? 'okuyucu.fotoEkle' : 'okuyucu.dosyaEkle');
+    btn.title = (btn.disabled && d?.not) || dilT(alan === 'foto' ? 'okuyucu.fotoEkle' : 'okuyucu.dosyaEkle');
   }
-  $('#oTabs').replaceChildren(...availableKinds(t.materials).map(k => {
+  dom.tabs.replaceChildren(...availableKinds(t.materials).map(k => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'o-tab';
@@ -1338,17 +1340,17 @@ function renderBar(): void {
   okuDugmesi();
   temizDugmesi();   // task 6.4e-2
   sayfaEkleDugmesi();   // task 6.S-4
-  $('#oCop').hidden = !copDugmesiGorunur({
+  dom.cop.hidden = !copDugmesiGorunur({
     kilitAcik: !!dosyaCop?.acik(), drive: !isSampleId(folder) && !!driveLocation(),
     surum2: !!book && usesUnits(book) && book.hasJson && book.surum >= 2, materyal: t.kind !== null, kalem: penOn
   });
   const list = t.kind !== null && secimliTur(t.kind, t.materials) ? t.materials[t.kind] : null;
-  $('#oFiles').hidden = !list;
+  dom.files.hidden = !list;
   if (!list) return;
-  const select = $<HTMLSelectElement>('#oFile');
+  const select = dom.file;
   select.replaceChildren(...list.map((m, i) => new Option(m.file.name.replace(/\.pdf$/i, ''), String(i))));
   select.value = String(t.fileIndex);
-  const sol = $('#oSol');
+  const sol = dom.sol;
   sol.hidden = !list[t.fileIndex]?.cozum;
   // task 5.10g: narrow bar: only "Çözüm" (CSS shows .o-kisa instead of .o-uzun); the full text for screen readers.
   // 6.5-3: two whole texts (no slicing: "Show solution" doesn't start with "Solution")
@@ -1825,7 +1827,7 @@ function applyGrowth(next: BookPage[], at: number, extra: number[], atEnd: boole
   const g = { ekYeri: at, eklenen: extra.length };
   const oldCount = pages.length, cur = focusPage();
   const lastShown = isVisible(oldCount - 1);
-  const s = $('#oScroll');
+  const s = dom.scroll;
   const into = mode === 'pdf' && layout.heights[cur] ? (s.scrollTop - layout.tops[cur]) / layout.heights[cur] : 0;
   pages = next;
   ratios.splice(at, 0, ...extra);
@@ -1834,7 +1836,7 @@ function applyGrowth(next: BookPage[], at: number, extra: number[], atEnd: boole
     if (atEnd) {
       const added = pages.slice(at).map(pageBox);
       boxes.push(...added);
-      $('#oPages').append(...added);
+      dom.pages.append(...added);
       setPdfGeometry();
     } else {
       releaseAll();
@@ -1932,7 +1934,7 @@ async function dosyaGitti(t: OpenTopic, giden: readonly string[]): Promise<void>
     zoom.reset();
     releaseAll();
     clearPages();
-    $('#oPno').textContent = '';
+    dom.pno.textContent = '';
     materyalsizMod(bosKonuDurumu({ klasorVar: true }));
     renderBar();
     setMessage(bosDurum!.metin);
@@ -2480,11 +2482,11 @@ function knownPageCount(fileId: string): number | undefined {
 function clearPages(): void {
   pages = []; ratios = []; boxes = [];
   layout = layoutPages([], 0);
-  $('#oPages').replaceChildren();
-  $('#oPages').style.height = '0';
+  dom.pages.replaceChildren();
+  dom.pages.style.height = '0';
   bookView?.clear();
-  $('#oPno').textContent = '';
-  $('#oFoot').hidden = true;
+  dom.pno.textContent = '';
+  dom.foot.hidden = true;
   arama?.bosalt();   // task 6.3c: the query stays for the next list
 }
 
@@ -2533,26 +2535,26 @@ export function closeOkuyucu(): void {
   metin = null;
   // task 6.4c-3 / 6.4e-2: ocrKaynak keeps its memory (the same topic opened again: no new Drive request)
   void okumaPaneli?.then(p => p.kapat(), () => {});   // task 6.4c-4
-  $('#oOku').hidden = true;
+  dom.oku.hidden = true;
   temiz?.bosalt();   // task 6.4e-2
   temizT0 = 0;
   clearTimeout(temizOkunduZaman);
   temizDugme.balonKapat();
-  $('#oTemizGrup').hidden = true;
+  dom.temizGrup.hidden = true;
   topic = null;
   konusuzMod(false);
   materyalsizMod(null);
-  const el = $('#okuyucu');
+  const el = dom.okuyucu;
   el.classList.remove('show');
   setTimeout(() => {
     if (open) return;
     el.hidden = true;
-    $('#oPages').replaceChildren();
+    dom.pages.replaceChildren();
     bookView?.clear();
     boxes = [];
   }, 300);
   pages = []; ratios = []; book = null;
-  $('#oFoot').hidden = true;
+  dom.foot.hidden = true;
   onClosed();
 }
 
@@ -2567,7 +2569,7 @@ function startFps(): void {
 }
 
 function setMessage(text: string | null): void {
-  const m = $('#oMsg');
+  const m = dom.msg;
   m.hidden = text === null;
   m.textContent = text ?? '';
 }
@@ -2575,13 +2577,13 @@ function setMessage(text: string | null): void {
 // ---- layout ----
 
 function measureWidth(): number {
-  return Math.max(120, Math.min(MAX_WIDTH, $('#oScroll').clientWidth - 2 * SIDE));
+  return Math.max(120, Math.min(MAX_WIDTH, dom.scroll.clientWidth - 2 * SIDE));
 }
 
 function build(): void {
   baseWidth = measureWidth();
   boxes = pages.map(pageBox);
-  $('#oPages').replaceChildren(...boxes);
+  dom.pages.replaceChildren(...boxes);
   setPdfGeometry();
 }
 
@@ -2596,9 +2598,9 @@ function pageBox(p: BookPage): HTMLElement {
 function setPdfGeometry(): void {
   width = Math.round(baseWidth * zoom.z);
   layout = layoutPages(ratios, width);
-  const g = pdfLeft($('#oScroll').clientWidth, width, SIDE);
+  const g = pdfLeft(dom.scroll.clientWidth, width, SIDE);
   pageLeft = g.left;
-  const holder = $('#oPages');
+  const holder = dom.pages;
   holder.style.width = g.holder + 'px';
   holder.style.height = layout.total + 'px';
   boxes.forEach(place);
@@ -2621,7 +2623,7 @@ let kitapRaf = 0;
 let kitapBekle: (() => void) | null = null;   // waiting for pointerup
 
 function kitapAlanDegisti(): boolean {
-  const a = $('#oKitap');
+  const a = dom.kitap;
   return mode === 'kitap' && !!bookView && yenidenDuzenGerekir(bookView.olcu, { w: a.clientWidth, h: a.clientHeight });
 }
 
@@ -2653,13 +2655,13 @@ function kitapGozle(on: boolean): void {
   kitapGozlem?.disconnect();
   cancelAnimationFrame(kitapRaf); kitapRaf = 0;
   kitapBekleBirak();
-  if (on) kitapGozlem?.observe($('#oKitap'));
+  if (on) kitapGozlem?.observe(dom.kitap);
 }
 
 // New width (rotation) or a page got its real size: stay on the same spot of the same page.
 function relayout(): void {
   if (mode === 'kitap') { releaseAll(); bookView?.layout(); return; }
-  const s = $('#oScroll');
+  const s = dom.scroll;
   const cur = currentPage(layout, s.scrollTop, s.clientHeight);
   const into = (s.scrollTop - layout.tops[cur]) / Math.max(1, layout.heights[cur]);
   const newBase = measureWidth();
@@ -2685,7 +2687,7 @@ function resetZoom(): void {
 // The canvases stay (drawn at 100 %, stretched by CSS) until sharpen() draws the visible part.
 function applyPdfZoom(cx: number, cy: number): void {
   if (mode !== 'pdf' || !boxes.length) return;
-  const s = $('#oScroll'), r = s.getBoundingClientRect();
+  const s = dom.scroll, r = s.getBoundingClientRect();
   const ox = cx - r.left, oy = cy - r.top;
   const from = { layout, left: pageLeft, width };
   const p = { x: s.scrollLeft + ox, y: s.scrollTop + oy };
@@ -2699,7 +2701,7 @@ function applyPdfZoom(cx: number, cy: number): void {
 // The gesture is over: zoomed → visible PDF pages get a sharp canvas; 100 % → those are freed.
 function sharpen(): void {
   if (!open) return;
-  const view = zoom.zoomed ? (mode === 'pdf' ? $('#oScroll') : $('#oKitap')).getBoundingClientRect() : null;
+  const view = zoom.zoomed ? (mode === 'pdf' ? dom.scroll : dom.kitap).getBoundingClientRect() : null;
   if (!view) { for (const m of mounted.values()) m.detail?.(null); return; }
   // task 3.7: the visible pages (two in book mode) share what the budget has left for sharp parts
   budget.markVisible(isVisible);
@@ -2715,7 +2717,7 @@ function sharpen(): void {
 // Task 3.7: is page i on screen now (book mode: the open spread; PDF mode: inside the list's view)?
 function isVisible(i: number): boolean {
   if (mode === 'kitap') return visiblePages(bookView?.idx ?? 0, bookView?.single ?? true, pages.length).includes(i);
-  const s = $('#oScroll');
+  const s = dom.scroll;
   const [a, b] = visibleRange(layout, s.scrollTop, s.clientHeight, 0);
   return i >= a && i <= b;
 }
@@ -2735,7 +2737,7 @@ function dropDetails(): void {
 
 function update(): void {
   if (!open || !pages.length || mode !== 'pdf') return;
-  const s = $('#oScroll');
+  const s = dom.scroll;
   const [first, last] = visibleRange(layout, s.scrollTop, s.clientHeight);
   for (const [i, m] of mounted) if (i < first || i > last) { m.release(); mounted.delete(i); queue.delete(i); }
   // the canvas is drawn at 100 % size; zoom makes it sharp separately
@@ -3042,27 +3044,27 @@ async function drain(): Promise<void> {
 const fileKey = (p: BookPage) => `${p.dosyaId}@${p.modifiedTime}`;
 
 function parmakSinifi(): void {
-  $('#okuyucu').classList.toggle('kalem-parmak', penOn && !pen.penMode);
+  dom.okuyucu.classList.toggle('kalem-parmak', penOn && !pen.penMode);
 }
 
 function setPen(on: boolean): void {
   if (on === penOn) return;
   if (on && !pages.some(p => pageKind(p) === 'pdf')) { toast(dilT('okuyucu.kalemPdfYok')); return; }
   if (on && ekGosteriliyor()) { toast(dilT('ek.saltOkunur')); return; }   // task 6.EK-2
-  const listTop = $('#oScroll').getBoundingClientRect().top;
+  const listTop = dom.scroll.getBoundingClientRect().top;
   penOn = on;
   pen.active = on;
   if (!on) { pen.cancel(); pen.hideCursor(); toolbar.closePopover(); }
   if (!on && open) uploadNow();   // task 4.8b: pen off
-  const el = $('#okuyucu');
+  const el = dom.okuyucu;
   el.classList.toggle('kalem', on);
   // no Apple Pencil seen yet: one finger draws, so the list must not scroll under it
   parmakSinifi();
   showTool();
-  const btn = $('#oPenBtn');
+  const btn = dom.penBtn;
   btn.classList.toggle('on', on);
   btn.setAttribute('aria-pressed', String(on));
-  $('#oTools').hidden = !on;
+  dom.tools.hidden = !on;
   if (on) {
     penModel.retryFailed();
     loadVisibleFiles();
@@ -3073,7 +3075,7 @@ function setPen(on: boolean): void {
   // (nothing to do). PDF mode: the bar takes room from the list, so the list scrolls by as much.
   if (open && pages.length && mode === 'pdf') {
     relayout();
-    const s = $('#oScroll');
+    const s = dom.scroll;
     s.scrollTop += s.getBoundingClientRect().top - listTop;
   }
 }
@@ -3083,7 +3085,7 @@ function renderTools(): void {
   const kilit = isSampleId(folder) && !bosSahte ? 'ornek' : 'acik';
   toolbar?.set({ elModu: pen?.penSeen && elModuEnabled() ? pen.elModu : null, preparing: penOn && penModel.loading, dirty, onDevice: pendingStore.ok, canUndo: penModel.canUndo(yerGorunumu), canRedo: penModel.canRedo(yerGorunumu), kayit: { kilit, durum: saveState } });
   // reading mode (no tool bar): a dot on the pen button
-  const btn = document.querySelector<HTMLButtonElement>('#oPenBtn');
+  const btn: HTMLButtonElement | null = dom.penBtn;
   if (btn) {
     const salt = ekGosteriliyor();   // task 6.EK-2: grey with its reason
     btn.disabled = salt;
@@ -3247,7 +3249,7 @@ function undoRedo(redo: boolean): void {
 
 // Task 4.7b: the tool on #okuyucu (the cursor over the pages, styles.css)
 function showTool(): void {
-  const el = $('#okuyucu'), t = toolbar.tool;
+  const el = dom.okuyucu, t = toolbar.tool;
   for (const k of ['kalem', 'fosforlu', 'silgi'] as const) el.classList.toggle(`arac-${k}`, penOn && t === k);
 }
 

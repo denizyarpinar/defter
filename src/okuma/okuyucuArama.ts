@@ -6,6 +6,7 @@ import type { BookPage } from './kitapSayfalari';
 import { metinAra, metinsiz, sayfaKutusuna, sorguHazirla, type Dikdortgen } from './metinAra';
 import { canvasOlcucu } from './metinOlcu';
 import type { MetinOnbellek } from './metinOnbellek';
+import type { OkuyucuDom } from './okuyucuDom';
 import { pageKind } from './sayfaIcerik';
 
 // Task 6.3c: the reader's search bar (in the top bar, in place of the title) and the highlights on the pages.
@@ -26,11 +27,12 @@ export interface AramaHost {
 
 export interface AramaKatmani { ciz(): void; kaldir(): void }
 
+// Two books, step A1: the search bar's elements come from the reader (okuyucuDom.ts), read once when built
+export type AramaOgeleri = Pick<OkuyucuDom, 'okuyucu' | 'araBtn' | 'ara' | 'araKutu' | 'araSayac' | 'araNot' | 'araOnceki' | 'araSonraki' | 'araKapat'>;
+
 const GECIKME_MS = 150;     // typing: the search runs this long after the last key
 const BEKLE_MS = 120;       // the counter shows "…" only when reading the text takes longer than this
 const SVG = 'http://www.w3.org/2000/svg';
-
-const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 
 // A match on a page: its index in the list and its rectangles (fractions of the page box)
 interface SayfaEslesmesi { es: number; kutular: Dikdortgen[] }
@@ -44,19 +46,27 @@ export class OkuyucuArama {
   private gen = 0;
   private timer: number | undefined;
   private bekleyen: { ilk: boolean; bitti: (n: number) => void } | null = null;   // okuyucuAra before the pages came
-  private readonly kok = $('#okuyucu');
-  private readonly btn = $<HTMLButtonElement>('#oAraBtn');
-  private readonly satir = $('#oAra');
-  private readonly kutu = $<HTMLInputElement>('#oAraKutu');
-  private readonly sayac = $('#oAraSayac');
-  private readonly not = $('#oAraNot');
-  private readonly oncekiBtn = $<HTMLButtonElement>('#oAraOnceki');
-  private readonly sonrakiBtn = $<HTMLButtonElement>('#oAraSonraki');
+  private readonly kok: HTMLElement;
+  private readonly btn: HTMLButtonElement;
+  private readonly satir: HTMLElement;
+  private readonly kutu: HTMLInputElement;
+  private readonly sayac: HTMLElement;
+  private readonly not: HTMLElement;
+  private readonly oncekiBtn: HTMLButtonElement;
+  private readonly sonrakiBtn: HTMLButtonElement;
 
-  constructor(private host: AramaHost) {
+  constructor(dom: AramaOgeleri, private host: AramaHost) {
+    this.kok = dom.okuyucu;
+    this.btn = dom.araBtn;
+    this.satir = dom.ara;
+    this.kutu = dom.araKutu;
+    this.sayac = dom.araSayac;
+    this.not = dom.araNot;
+    this.oncekiBtn = dom.araOnceki;
+    this.sonrakiBtn = dom.araSonraki;
     // focus inside the tap: the iPad keyboard opens
     this.btn.addEventListener('click', () => { if (this.acik) this.kapat(); else this.ac(); });
-    $('#oAraKapat').addEventListener('click', () => this.kapat());
+    dom.araKapat.addEventListener('click', () => this.kapat());
     this.oncekiBtn.addEventListener('click', () => this.adim(-1));
     this.sonrakiBtn.addEventListener('click', () => this.adim(1));
     this.kutu.addEventListener('input', () => {
