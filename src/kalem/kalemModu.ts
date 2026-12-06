@@ -7,7 +7,7 @@ import { toast } from '../ui/toast';
 import { EventOrder, minStep, pushLastPoint, pushPoint, roundPt, screenToViewport, toPdf, type PenViewport } from './koordinat';
 import { eraserRadius, type Pt } from './silgi';
 import { dokunmaIptal } from '../ui/dokunmaIz';
-import { logStaleTouch, staleTouchEnabled, startsTouchSequence, watchTouchRecovery } from '../okuma/bayatDokunma';
+import { logStaleTouch, staleTouchEnabled, startsTouchSequence } from '../okuma/bayatDokunma';
 import { tahminKullan, tahminSadeceKalem } from './tahmin';
 
 // Pen mode (task 4.6): live drawing on the reader's pages. The stroke being drawn is an SVG
@@ -107,6 +107,8 @@ function rememberPen(): void {
 }
 
 export class PenInput {
+  private readonly dinleyiciler = new AbortController();
+  private readonly bagliAlanlar: HTMLElement[] = [];
   active = false;
   private router = new InputRouter(rememberedPen(), rememberPen, () => this.fingerModeChanged(false, 'kalem'));
   private live: Live | null = null;
@@ -122,12 +124,13 @@ export class PenInput {
     for (const a of areas) {
       if (bound.has(a)) { console.warn('Kalem dinleyicileri bu alana zaten bağlı; ikinci kez bağlanmadı.', a); continue; }
       bound.add(a);
+      this.bagliAlanlar.push(a);
       // capture: before the zoom controller (it asks owns / ignores)
-      a.addEventListener('pointerdown', e => this.down(e), true);
-      a.addEventListener('pointermove', e => this.move(e), true);
-      a.addEventListener('pointerup', e => this.up(e, true), true);
-      a.addEventListener('pointercancel', e => this.up(e, false), true);
-      a.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !this.rub) this.hideCursor(); });
+      a.addEventListener('pointerdown', e => this.down(e), { capture: true, signal: this.dinleyiciler.signal });
+      a.addEventListener('pointermove', e => this.move(e), { capture: true, signal: this.dinleyiciler.signal });
+      a.addEventListener('pointerup', e => this.up(e, true), { capture: true, signal: this.dinleyiciler.signal });
+      a.addEventListener('pointercancel', e => this.up(e, false), { capture: true, signal: this.dinleyiciler.signal });
+      a.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !this.rub) this.hideCursor(); }, { signal: this.dinleyiciler.signal });
       // iPad: the Pencil must not scroll the list; neither must the hand while the pen draws.
       // Fingers keep their touch-action (pan); pointer events still come.
       const block = (e: TouchEvent) => {
@@ -156,15 +159,15 @@ export class PenInput {
           dokunmaIptal('kalemModu', e); e.preventDefault();
         }
       };
-      a.addEventListener('touchstart', block, { passive: false });
-      a.addEventListener('touchmove', block, { passive: false });
+      a.addEventListener('touchstart', block, { signal: this.dinleyiciler.signal, passive: false });
+      a.addEventListener('touchmove', block, { signal: this.dinleyiciler.signal, passive: false });
       const end = (e: TouchEvent) => {
         for (const t of e.changedTouches) { this.ignoredTouches.delete(t.identifier); this.touchPointers.delete(t.identifier); }
       };
-      a.addEventListener('touchend', end, { passive: true });
-      a.addEventListener('touchcancel', end, { passive: true });
+      a.addEventListener('touchend', end, { signal: this.dinleyiciler.signal, passive: true });
+      a.addEventListener('touchcancel', end, { signal: this.dinleyiciler.signal, passive: true });
     }
-    watchTouchRecovery(areas, e => {
+    this.watchTouchRecovery(areas, e => {
       logStaleTouch('pen-window-end', Number(this.fingers.has(e.pointerId)) + Number(this.ignored.has(e.pointerId)));
       this.up(e, false);
     }, source => {
@@ -180,8 +183,36 @@ export class PenInput {
           this.ignoredTouches.delete(t.identifier); this.touchPointers.delete(t.identifier);
         }
         logStaleTouch('pen-window-touchend', removed);
-      }, { capture: true, passive: true });
+      }, { signal: this.dinleyiciler.signal, capture: true, passive: true });
     }
+  }
+
+  // Same recovery listeners as bayatDokunma.watchTouchRecovery, owned by this
+  // input so dispose can remove them without changing that shared helper's API.
+  private watchTouchRecovery(areas: HTMLElement[], end: (e: PointerEvent) => void, reset: (source: string) => void): void {
+    const signal = this.dinleyiciler.signal;
+    for (const type of ['pointerup', 'pointercancel']) {
+      window.addEventListener(type, event => {
+        if (!staleTouchEnabled() || event.composedPath().some(node => areas.includes(node as HTMLElement))) return;
+        end(event as PointerEvent);
+      }, { capture: true, passive: true, signal });
+    }
+    for (const type of ['blur', 'pagehide']) {
+      window.addEventListener(type, () => { if (staleTouchEnabled()) reset(type); }, { signal });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (staleTouchEnabled() && document.hidden) reset('hidden');
+    }, { signal });
+  }
+
+  dispose(): void {
+    this.active = false;
+    if (this.live) clearTimeout(this.live.predTimer);
+    this.cancel();
+    this.hideCursor();
+    this.clearTouches('dispose');
+    this.dinleyiciler.abort();
+    for (const a of this.bagliAlanlar.splice(0)) bound.delete(a);
   }
 
   private clearTouches(source: string): void {

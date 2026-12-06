@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('the reader: a topic without materials', () => {
-  const src = readFileSync(new URL('../src/okuma/Okuyucu.ts', import.meta.url), 'utf-8');
+  // Inspect the same reader body after the A4 class move, in its original lexical form.
+  const src = readFileSync(new URL('../src/okuma/OkuyucuTaraf.ts', import.meta.url), 'utf-8')
+    .replaceAll('this.', '').replace('openTopic = async (', 'async function openTopic(');
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf-8');
   it('pen, search and Kitap/PDF hidden; the add buttons stay in the bar', () => {
     expect(css).toMatch(/#okuyucu\.o-materyalsiz #oPenBtn, #okuyucu\.o-materyalsiz #oAraBtn, #okuyucu\.o-materyalsiz #oMode \{ display: none \}/);

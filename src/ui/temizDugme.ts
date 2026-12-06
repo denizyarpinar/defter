@@ -2,6 +2,7 @@ import { t, type Anahtar } from '../dil';
 import type { Stil } from '../elYazisi/basici';
 import { dugmeMetni, kisaMetin, type Sayac } from '../elYazisi/temizGorunum';
 import type { OkuyucuDom } from '../okuma/okuyucuDom';
+import { okuyucuBoyutDinle } from '../okuma/okuyucuYonetici';
 
 // Task 6.4e-2: "Temiz yazı (3/8)" in the reader's tab bar, next to "El yazısını oku" (index.html #oTemizGrup).
 // One tap: clean handwriting ↔ the original (aria-pressed, like "Çözümü göster"). ≤ 1024 px only the icon and
@@ -18,6 +19,8 @@ export interface TemizDugmeDurumu { gorunur: boolean; basili: boolean; sayac: Sa
 export type TemizDugmeOgeleri = Pick<OkuyucuDom, 'temizGrup' | 'temiz' | 'temizStil' | 'balonIdleri'>;
 
 export class TemizDugme {
+  private readonly dinleyiciler = new AbortController();
+  private readonly boyutuBirak: () => void;
   private grup: HTMLElement;
   private btn: HTMLButtonElement;
   private stilBtn: HTMLButtonElement;
@@ -26,6 +29,7 @@ export class TemizDugme {
   private stil: Stil = 'tukenmez';
 
   constructor(dom: TemizDugmeOgeleri, after: HTMLElement, private olay: { degistir(): void; stil(s: Stil): void }) {
+    const options = { signal: this.dinleyiciler.signal };
     this.grup = dom.temizGrup;
     this.btn = dom.temiz;
     this.stilBtn = dom.temizStil;
@@ -36,17 +40,25 @@ export class TemizDugme {
     this.pop.hidden = true;
     this.cover.className = 'o-perde';
     this.cover.hidden = true;
-    this.cover.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.balonKapat(); });
+    this.cover.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.balonKapat(); }, options);
     after.after(this.cover, this.pop);
-    this.btn.addEventListener('click', () => { this.balonKapat(); this.olay.degistir(); });
-    this.stilBtn.addEventListener('click', () => { if (!this.balonKapat()) this.balonAc(); });
+    this.btn.addEventListener('click', () => { this.balonKapat(); this.olay.degistir(); }, options);
+    this.stilBtn.addEventListener('click', () => { if (!this.balonKapat()) this.balonAc(); }, options);
     this.pop.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-stil]');
       if (!b) return;
       this.balonKapat();
       this.olay.stil(b.dataset.stil as Stil);
-    });
-    addEventListener('resize', () => this.balonKapat());
+    }, options);
+    this.boyutuBirak = okuyucuBoyutDinle(() => this.balonKapat());
+  }
+
+  dispose(): void {
+    this.boyutuBirak();
+    this.dinleyiciler.abort();
+    this.balonKapat();
+    this.pop.remove();
+    this.cover.remove();
   }
 
   goster(d: TemizDugmeDurumu): void {

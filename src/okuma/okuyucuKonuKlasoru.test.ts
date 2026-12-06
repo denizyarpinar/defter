@@ -4,7 +4,7 @@ import { FOLDER_MIME, listChildren, type DriveFile } from '../drive/drive';
 import { SourceResolver } from './kaynakCoz';
 import { discoverTopic, type TopicMaterials } from './konuKesfi';
 import { konuKesfet } from './konuAra';
-import readerSource from './Okuyucu.ts?raw';
+import readerSource from './OkuyucuTaraf.ts?raw';
 
 vi.mock('../drive/drive', async importOriginal => ({
   ...await importOriginal<typeof import('../drive/drive')>(),
@@ -14,22 +14,25 @@ vi.mock('../drive/drive', async importOriginal => ({
 // Run the actual reader functions without mounting its DOM/PDF UI. Compile the reader with Vite, then extract declarations
 // so this regression covers production topicFolderId/discover/invalidation, rather than a copied resolver.
 async function readerFolders() {
-  const compiled = await transformWithOxc(readerSource, 'Okuyucu.ts');
+  const compiled = await transformWithOxc(readerSource, 'OkuyucuTaraf.ts');
   const names = ['discover', 'topicFolderId', 'okuyucuYolTasi'];
   const declarations = names.map(name => {
-    const declaration = compiled.code.match(new RegExp(`^(?:export )?(?:async )?function ${name}\\([\\s\\S]*?^}`, 'm'))?.[0];
+    const declaration = compiled.code.match(new RegExp(`^\t${name} = (?:async )?\\([\\s\\S]*?^\t};`, 'm'))?.[0];
     expect(declaration, name).toBeDefined();
-    return declaration!.replace(/^export /, '');
+    return declaration!;
   });
   const code = declarations.join('\n');
   return new Function('SourceResolver', 'discoverTopic', `
-    let resolver = null;
     const folder = 'kb', topicCache = new Map();
-    const book = null, topic = null;
     const isSampleId = () => false;
     const dilT = key => key;
-    ${code}
-    return { discover, topicFolderId, okuyucuYolTasi };
+    return new class {
+      resolver = null;
+      folder = folder;
+      book = null;
+      topic = null;
+      ${code}
+    };
   `)(SourceResolver, discoverTopic) as {
     discover(folderId: string, path: string): Promise<TopicMaterials | null>;
     topicFolderId(topic: { klasor: string }): Promise<string>;

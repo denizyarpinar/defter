@@ -4,6 +4,7 @@ import { toast } from '../ui/toast';
 import type { UploadStatus } from './pdfKayit';
 import type { StrokeTool } from './cizgi';
 import type { PenTool } from './kalemModu';
+import { okuyucuBoyutDinle } from '../okuma/okuyucuYonetici';
 
 // Pen mode (task 4.6): the tool bar (pen / highlighter, colour, width) and the remembered choice.
 // Colours from the prototype (PEN_COLORS / HL_COLORS). Widths in pt (PDF units): they grow with the zoom.
@@ -60,12 +61,12 @@ export function parsePrefs(raw: string | null): PenPrefs {
   };
 }
 
-export function loadPrefs(): PenPrefs {
-  try { return parsePrefs(localStorage.getItem(KEY)); } catch { return parsePrefs(null); }
+export function loadPrefs(key = KEY): PenPrefs {
+  try { return parsePrefs(localStorage.getItem(key)); } catch { return parsePrefs(null); }
 }
 
-function savePrefs(p: PenPrefs): void {
-  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private window: not remembered */ }
+function savePrefs(p: PenPrefs, key = KEY): void {
+  try { localStorage.setItem(key, JSON.stringify(p)); } catch { /* private window: not remembered */ }
 }
 
 // What a new stroke looks like
@@ -91,7 +92,9 @@ export interface ToolbarActions {
 }
 
 export class PenToolbar {
-  prefs = loadPrefs();
+  prefs: PenPrefs;
+  private readonly dinleyiciler = new AbortController();
+  private readonly boyutuBirak: () => void;
   eraser = false;
   private state: ToolbarState = { elModu: null, preparing: false, dirty: false, onDevice: true, canUndo: false, canRedo: false, kayit: { kilit: 'acik', durum: { tur: 'bos' } } };
   // Task 6.H1b: up to 1024 px the colours / widths are one button each; they open in a small popover under the
@@ -101,19 +104,29 @@ export class PenToolbar {
   private cover = document.createElement('div');
   private popKind: 'renk' | 'boy' | null = null;
 
-  constructor(private el: HTMLElement, private act: ToolbarActions) {
+  constructor(private el: HTMLElement, private act: ToolbarActions, private readonly tercihAnahtari = KEY) {
+    this.prefs = loadPrefs(tercihAnahtari);
+    const options = { signal: this.dinleyiciler.signal };
     const click = (e: MouseEvent) => this.clicked(e);
-    el.addEventListener('click', click);
+    el.addEventListener('click', click, options);
     this.pop.className = 'o-balon';
     this.pop.setAttribute('role', 'dialog');
     this.pop.hidden = true;
-    this.pop.addEventListener('click', click);
+    this.pop.addEventListener('click', click, options);
     this.cover.className = 'o-perde';
     this.cover.hidden = true;
-    this.cover.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.closePopover(); });
+    this.cover.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.closePopover(); }, options);
     el.after(this.cover, this.pop);
-    addEventListener('resize', () => this.closePopover());
+    this.boyutuBirak = okuyucuBoyutDinle(() => this.closePopover());
     this.render();
+  }
+
+  dispose(): void {
+    this.boyutuBirak();
+    this.dinleyiciler.abort();
+    this.closePopover();
+    this.pop.remove();
+    this.cover.remove();
   }
 
   private clicked(e: MouseEvent): void {
@@ -136,7 +149,7 @@ export class PenToolbar {
     }
     if (b.dataset.renk) p.renk[p.arac] = b.dataset.renk;
     if (b.dataset.boy) p.boy[p.arac] = Number(b.dataset.boy);
-    savePrefs(p);
+    savePrefs(p, this.tercihAnahtari);
     this.closePopover();   // a choice made (or another tool): the popover has done its job
     this.render();
   }

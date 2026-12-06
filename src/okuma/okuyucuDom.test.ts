@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import html from '../../index.html?raw';
-import okuyucuKaynak from './Okuyucu.ts?raw';
+import okuyucuCephe from './Okuyucu.ts?raw';
+import okuyucuTaraf from './OkuyucuTaraf.ts?raw';
+const okuyucuKaynak = okuyucuCephe + okuyucuTaraf;
 import { OKUYUCU_BALON_IDLERI, OKUYUCU_IDLERI, okuyucuDom } from './okuyucuDom';
 
 // Two books, step A1 (node, no DOM): the reader markup in index.html and okuyucuDom's fields match.

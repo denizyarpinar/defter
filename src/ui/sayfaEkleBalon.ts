@@ -2,6 +2,7 @@ import { t, type Anahtar } from '../dil';
 import { DESENLER, type Desen, type Yon } from '../defter/bosSayfa';
 import { geriGetirMetni, isSuruyorMetni, silMetni, type SilmeHedefi, type Taraf, type YapistirHedefi } from './sayfaEkleDurumu';
 import type { OkuyucuDom } from '../okuma/okuyucuDom';
+import { okuyucuBoyutDinle } from '../okuma/okuyucuYonetici';
 
 // Task 6.S-4: "Sayfa ekle" (+) in the reader's material bar (index.html #oSayfaEkle) and its popover (6.H1b's o-balon,
 // as TemizDugme): Önüne / Arkasına, three patterns with a small preview (a tap starts the adding), "Bu sayfayı
@@ -52,6 +53,8 @@ export interface SayfaEkleOlay {
 export type SayfaEkleOgeleri = Pick<OkuyucuDom, 'sayfaEkle' | 'balonIdleri'>;
 
 export class SayfaEkleBalon {
+  private readonly dinleyiciler = new AbortController();
+  private readonly boyutuBirak: () => void;
   private btn: HTMLButtonElement;
   private pop = document.createElement('div');
   private cover = document.createElement('div');
@@ -63,6 +66,7 @@ export class SayfaEkleBalon {
   private acilis = 0;
 
   constructor(dom: SayfaEkleOgeleri, private olay: SayfaEkleOlay) {
+    const options = { signal: this.dinleyiciler.signal };
     this.btn = dom.sayfaEkle;
     this.pop.className = 'o-balon o-sekle-balon';
     this.pop.id = dom.balonIdleri.sayfaEkle;
@@ -71,9 +75,9 @@ export class SayfaEkleBalon {
     this.pop.hidden = true;
     this.cover.className = 'o-perde';
     this.cover.hidden = true;
-    this.cover.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.balonKapat(); });
+    this.cover.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.balonKapat(); }, options);
     this.btn.after(this.cover, this.pop);
-    this.btn.addEventListener('click', () => { if (!this.balonKapat()) void this.balonAc(); });
+    this.btn.addEventListener('click', () => { if (!this.balonKapat()) void this.balonAc(); }, options);
     this.pop.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!b || b.disabled) return;
@@ -90,11 +94,19 @@ export class SayfaEkleBalon {
         return;
       }
       if (b.dataset.geriGetir !== undefined) { this.balonKapat(); this.olay.geriGetir(); }
-    });
-    addEventListener('resize', () => this.balonKapat());
+    }, options);
+    this.boyutuBirak = okuyucuBoyutDinle(() => this.balonKapat());
   }
 
   // gorunur: the button at all; yuzde: a job going ("%42", "…"), null: none
+  dispose(): void {
+    this.boyutuBirak();
+    this.dinleyiciler.abort();
+    this.balonKapat();
+    this.pop.remove();
+    this.cover.remove();
+  }
+
   goster(gorunur: boolean, yuzde: string | null): void {
     this.btn.hidden = !gorunur;
     this.yuzde = yuzde;

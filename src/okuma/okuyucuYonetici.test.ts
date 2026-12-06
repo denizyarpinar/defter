@@ -1,0 +1,150 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
+import { PenToolbar } from '../kalem/kalemCubugu';
+import { OkuyucuServis, type OkuyucuServisKancalari } from './okuyucuServis';
+import { OkuyucuYonetici, type YonetilenTaraf } from './okuyucuYonetici';
+
+afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock('./temizYaziBagla'); });
+
+const taraf = (open = true): YonetilenTaraf & { open: boolean } => ({
+  open, isOkuyucuOpen() { return this.open; }, keydown: vi.fn(), resize: vi.fn(),
+});
+
+async function kirliServis() {
+  const s = new OkuyucuServis();
+  const pdf = await PDFDocument.create();
+  pdf.addPage([200, 200]);
+  await s.penModel.ensure('dosya@v1', async () => pdf.save());
+  s.penModel.add('dosya@v1', 0, { id: 's1', arac: 'kalem', renk: '#222222', kalinlik: 2, opaklik: 1, noktalar: [10, 10, 30, 30] });
+  s.penFileNames.set('dosya@v1', 'ders.pdf');
+  const sira: string[] = [];
+  const flush = vi.fn(() => { sira.push('flush'); expect(s.penModel.canUndo()).toBe(true); return Promise.resolve(); });
+  const request = vi.fn((ids: string[]) => { sira.push('request'); expect(ids).toEqual(['dosya']); return Promise.resolve(); });
+  s.saver = { flush } as unknown as OkuyucuServis['saver'];
+  s.uploader = { request } as unknown as OkuyucuServis['uploader'];
+  const clear = s.penModel.clear.bind(s.penModel);
+  vi.spyOn(s.penModel, 'clear').mockImplementation(() => { sira.push('model.clear'); clear(); });
+  const namesClear = s.penFileNames.clear.bind(s.penFileNames);
+  vi.spyOn(s.penFileNames, 'clear').mockImplementation(() => { sira.push('names.clear'); namesClear(); });
+  return { s, sira, flush, request };
+}
+
+it('one side closes: flush and request precede clearing the model, undo history and names', async () => {
+  const { s, sira } = await kirliServis();
+  const a = taraf();
+  const manager = new OkuyucuYonetici({ a }, s);
+  a.open = false;
+  manager.kapandi();
+  expect(sira).toEqual(['flush', 'request', 'model.clear', 'names.clear']);
+  expect(s.penModel.dirtyFileIds()).toEqual([]);
+  expect(s.penModel.canUndo()).toBe(false);
+  expect(s.penFileNames.size).toBe(0);
+});
+
+it('two registered fake sides: the first close keeps strokes/undo and uploads; the last clears them', async () => {
+  const { s, sira, request } = await kirliServis();
+  const a = taraf(), b = taraf();
+  const manager = new OkuyucuYonetici({ a, b }, s);
+  b.open = false;
+  manager.kapandi();
+  expect(sira).toEqual(['flush', 'request']);
+  expect(s.penModel.strokes('dosya@v1', 0).map(s => s.id)).toEqual(['s1']);
+  expect(s.penModel.canUndo()).toBe(true);
+  expect(s.penFileNames.get('dosya@v1')).toBe('ders.pdf');
+  expect(request).toHaveBeenCalledWith(['dosya']);
+  a.open = false;
+  manager.kapandi();
+  expect(sira).toEqual(['flush', 'request', 'flush', 'request', 'model.clear', 'names.clear']);
+  expect(s.penModel.canUndo()).toBe(false);
+  expect(s.penModel.dirtyFileIds()).toEqual([]);
+  expect(s.penFileNames.size).toBe(0);
+});
+
+it('forwards the original keyboard event to A without focus, then only to the last touched side', () => {
+  const a = taraf(), b = taraf();
+  const manager = new OkuyucuYonetici({ a, b }, { sonTarafKapandi: vi.fn() });
+  const e = { key: 'Escape' } as KeyboardEvent;
+  manager.keydown(e);
+  expect(a.keydown).toHaveBeenCalledExactlyOnceWith(e);
+  expect(b.keydown).not.toHaveBeenCalled();
+  manager.odakla('b');
+  manager.keydown(e);
+  expect(b.keydown).toHaveBeenCalledExactlyOnceWith(e);
+  expect(a.keydown).toHaveBeenCalledTimes(1);
+  manager.resize();
+  expect(b.resize).toHaveBeenCalledTimes(1);
+  expect(a.resize).not.toHaveBeenCalled();
+});
+
+it('binds keyboard capture and resize once and removes the identical handlers on dispose', () => {
+  const win = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal('window', win);
+  const manager = new OkuyucuYonetici({ a: taraf() }, { sonTarafKapandi: vi.fn() });
+  manager.bagla(); manager.bagla();
+  expect(win.addEventListener.mock.calls).toEqual([['keydown', manager.keydown, true], ['resize', manager.resize]]);
+  manager.dispose(); manager.dispose();
+  expect(win.removeEventListener.mock.calls).toEqual(win.addEventListener.mock.calls);
+});
+
+it.each([undefined, 'defter.kalem.b'])('PenToolbar reads and writes its preference key (%s)', key => {
+  const events = new Map<string, (e: unknown) => void>();
+  const element = () => ({ innerHTML: '', hidden: false, setAttribute() {}, after() {}, remove() {}, querySelectorAll: () => [],
+    addEventListener: (name: string, fn: (e: unknown) => void) => events.set(name, fn) });
+  const getItem = vi.fn(() => null), setItem = vi.fn();
+  vi.stubGlobal('localStorage', { getItem, setItem });
+  vi.stubGlobal('document', { createElement: element });
+  vi.stubGlobal('addEventListener', vi.fn());
+  const bar = new PenToolbar(element() as unknown as HTMLElement,
+    { close() {}, undo() {}, redo() {}, toolChanged() {}, save() {}, elModu() {} }, key);
+  expect(getItem).toHaveBeenCalledWith(key ?? 'defter.kalem');
+  events.get('click')!({ target: { closest: () => ({ dataset: { renk: '#e02020' } }) } });
+  expect(setItem).toHaveBeenCalledWith(key ?? 'defter.kalem', JSON.stringify(bar.prefs));
+  bar.dispose();
+});
+
+function kancalar(): OkuyucuServisKancalari {
+  return {
+    pendingSnapshot: id => ({ fileId: id, kaynakModifiedTime: 'v1', dosyaAdi: 'a.pdf', eklenen: [], silinenIdler: [], guncelleme: 'fixed' }),
+    kayitYazildi: vi.fn(),
+    yukleme: { record: async () => null, done: () => {}, status: () => {} },
+    foto: () => ({ depo: { kaydet: async () => {}, durumGuncelle: async () => null, sil: async () => {} },
+      ortam: () => { throw new Error('test'); }, ui: { durum() {}, basari() {}, hata() {} } }),
+    yer: () => null, ocrYenilendi: vi.fn(),
+    temiz: { sahte: () => null, boyut: vi.fn(async () => ({ width: 10, height: 20 })),
+      tercih: () => ({ acik: true, stil: 'tukenmez' }), degisti: vi.fn() },
+  };
+}
+
+it('a shared device write notifies both registered sides, and no longer notifies a disposed side', async () => {
+  vi.stubGlobal('addEventListener', vi.fn());
+  const s = new OkuyucuServis(), a = kancalar(), b = kancalar();
+  s.tarafKaydet('a', a); s.tarafKaydet('b', b);
+  vi.spyOn(s.pendingStore, 'delete').mockResolvedValue();
+  s.saver.changed('dosya'); await s.saver.flush();
+  expect(a.kayitYazildi).toHaveBeenCalledExactlyOnceWith('dosya', false);
+  expect(b.kayitYazildi).toHaveBeenCalledExactlyOnceWith('dosya', false);
+  s.tarafBirak('b');
+  s.saver.changed('dosya'); await s.saver.flush();
+  expect(a.kayitYazildi).toHaveBeenCalledTimes(2);
+  expect(b.kayitYazildi).toHaveBeenCalledTimes(1);
+});
+
+it('clean readers keep each side\'s viewport/preference/change callbacks while sharing the source loader', async () => {
+  vi.stubGlobal('addEventListener', vi.fn());
+  const kur = vi.fn(() => ({ bosalt: vi.fn() }));
+  vi.doMock('./temizYaziBagla', () => ({ temizYaziKur: kur, atlasIzi: null }));
+  const s = new OkuyucuServis(), a = kancalar(), b = kancalar();
+  b.temiz.tercih = () => ({ acik: false, stil: 'yumusak' });
+  s.tarafKaydet('a', a); s.tarafKaydet('b', b);
+  const ca = await s.temizAl('a'), cb = await s.temizAl('b');
+  expect(ca).not.toBe(cb);
+  expect(kur.mock.calls).toHaveLength(2);
+  const args = kur.mock.calls as unknown as [Record<string, unknown>][];
+  expect(args[0][0]).toMatchObject({ kaynak: s.ocrKaynakAl, boyut: a.temiz.boyut, degisti: a.temiz.degisti, tercih: a.temiz.tercih() });
+  expect(args[1][0]).toMatchObject({ kaynak: s.ocrKaynakAl, boyut: b.temiz.boyut, degisti: b.temiz.degisti, tercih: b.temiz.tercih() });
+  expect(await s.temizAl('a')).toBe(ca);
+  expect(await s.temizAl('b')).toBe(cb);
+  expect(kur).toHaveBeenCalledTimes(2);
+  s.tarafBirak('b');
+  expect(cb?.bosalt).toHaveBeenCalledTimes(1);
+});

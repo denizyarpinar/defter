@@ -1,6 +1,7 @@
 import { drivePdfApi } from '../drive/pdfYazici';
 import { rememberedUser } from '../drive/auth';
 import type { DriveLocation } from '../drive/driveLibrary';
+import type { BekleyenFoto, YeniKayitGirdisi } from '../defter/bekleyenFotoKayit';
 import { IdbPendingStore } from '../kalem/bekleyenDepo';
 import type { PendingRecord } from '../kalem/bekleyenFark';
 import { PendingSaver } from '../kalem/bekleyenKayit';
@@ -37,6 +38,8 @@ export const pageCache = new Map<string, Prepared>();                          /
 
 // The reader's callbacks (today the one reader; step A4: the sides' manager)
 export interface OkuyucuServisKancalari {
+  dosyaVar?: (id: string) => boolean;
+  araclariYenile?: () => void;
   pendingSnapshot: (fileId: string) => PendingRecord | null;    // PendingSaver: the file's record now
   kayitYazildi: (fileId: string, has: boolean) => void;          // PendingSaver: a record written / removed
   yukleme: UploaderHooks;                                         // DriveUploader: record, done, status
@@ -54,8 +57,8 @@ export interface OkuyucuServisKancalari {
 // Events for the sides (step A4 subscribes; in A2 nobody does, so emitting does nothing)
 export interface OkuyucuOlaylari {
   dosyaSurumu: { id: string; eski: string; yeni: string };   // an upload moved a file to a new version
-  sayfalarDegisti: { id: string };                            // pages were added at the end of a file
-  kalemDegisti: { id: string };                               // a file's strokes changed
+  sayfalarDegisti: { id: string; surum?: string; taraf?: 'a' | 'b' }; // pages were added at the end of a file
+  kalemDegisti: { id: string; taraf?: 'a' | 'b' };                // a file's strokes changed
   kayitDurumu: UploadStatus;                                  // the uploader's status
 }
 type Dinleyici<K extends keyof OkuyucuOlaylari> = (v: OkuyucuOlaylari[K]) => void;
@@ -71,7 +74,7 @@ export class OkuyucuServis {
   // when the file loads again (also in reading mode, also in the sample library).
   readonly pendingStore = new IdbPendingStore();
   readonly pendingIds = new Set<string>();   // file ids with a record on the device
-  readonly saver: PendingSaver;
+  saver!: PendingSaver;
   readonly erasedFiles = new Set<string>();  // the files the eraser drag going on touched
   restoreTold = -1;                          // the session the "restored" toast was shown in
   storeWarned = false;
@@ -83,12 +86,12 @@ export class OkuyucuServis {
     drive: drivePdfApi,
     bytes: async (id, mt, bilgi) => new Uint8Array(await getPdf(id, mt, bilgi)),   // same version cached → no download; bilgi: ?olcum=1
   };
-  readonly uploader: DriveUploader;
+  uploader!: DriveUploader;
   saveState: UploadStatus = { tur: 'bos' };
   lastSaveToast = '';
 
   // Task 5.8f: adding the photos (fotoEkleme.ts) with the pen's queue and caches (sayfaEklemeOrtami)
-  readonly photoAdder: FotoEkleyici;
+  photoAdder!: FotoEkleyici;
 
   // Task 6.EK-2: the summary addition band
   readonly ekEklendi = new Set<string>();   // islemIds added this session
@@ -129,10 +132,116 @@ export class OkuyucuServis {
   private readonly olaylar = new Map<keyof OkuyucuOlaylari, Set<Dinleyici<keyof OkuyucuOlaylari>>>();
   private bagli = false;
 
-  constructor(private readonly k: OkuyucuServisKancalari) {
+  private k!: OkuyucuServisKancalari;
+  private readonly taraflar = new Map<'a' | 'b', OkuyucuServisKancalari>();
+  private readonly fotoBaglamlari = new Map<'a' | 'b', FotoEkleyiciBaglam>();
+  private readonly fotoSahipleri = new Map<string, 'a' | 'b'>();
+  private fotoBaslatan: 'a' | 'b' = 'a';
+  private fotoCalisan: 'a' | 'b' = 'a';
+  private readonly temizTaraflari = new Map<string, Pick<OkuyucuServis, 'temiz' | 'temizYukleme' | 'temizAtlasIzi'>>();
+
+  constructor(k?: OkuyucuServisKancalari) {
+    if (k) this.kur(k);
+  }
+
+  private kur(k: OkuyucuServisKancalari): void {
+    this.k = k;
     this.saver = new PendingSaver(this.pendingStore, k.pendingSnapshot, k.kayitYazildi);
     this.uploader = new DriveUploader(this.uploadDeps, k.yukleme);
     this.photoAdder = new FotoEkleyici(k.foto());
+  }
+
+  tarafKaydet(ad: 'a' | 'b', k: OkuyucuServisKancalari): void {
+    this.taraflar.set(ad, k);
+    this.fotoBaglamlari.set(ad, k.foto());
+    if (this.k) return;
+    const hepsi = () => [...this.taraflar.values()];
+    const dosyaTarafi = (id: string) => hepsi().find(t => t.dosyaVar?.(id)) ?? k;
+    this.kur({
+      ...k,
+      pendingSnapshot: id => hepsi().map(t => t.pendingSnapshot(id)).find(Boolean) ?? null,
+      kayitYazildi: (id, has) => { for (const t of hepsi()) t.kayitYazildi(id, has); },
+      yukleme: {
+        record: id => dosyaTarafi(id).yukleme.record(id),
+        done: u => dosyaTarafi(u.fileId).yukleme.done(u),
+        status: (s, id) => {
+          const sahibi = id ? dosyaTarafi(id) : k;
+          sahibi.yukleme.status(s, id);
+          for (const t of hepsi()) if (t !== sahibi) t.araclariYenile?.();
+        },
+      },
+      foto: () => this.fotoKancalari(),
+      ocrYenilendi: id => { for (const t of hepsi()) t.ocrYenilendi(id); },
+    });
+  }
+
+  // Capture the creating/retrying side by operation id, before any asynchronous
+  // work. The queue stays shared; completion keeps its origin even after focus moves.
+  fotoBaslat(ad: 'a' | 'b', g: YeniKayitGirdisi, basildi?: number): Promise<BekleyenFoto> {
+    const onceki = this.fotoBaslatan;
+    this.fotoBaslatan = ad;
+    try { return this.photoAdder.baslat(g, basildi); }
+    finally { this.fotoBaslatan = onceki; }
+  }
+
+  fotoSirayaKoy(ad: 'a' | 'b', k: BekleyenFoto): boolean {
+    this.fotoSahipleri.set(k.islemId, ad);
+    return this.photoAdder.sirayaKoy(k);
+  }
+
+  private fotoKancalari(): FotoEkleyiciBaglam {
+    const ilk = this.fotoBaglamlari.values().next().value!;
+    const baglam = (ad: 'a' | 'b') => this.fotoBaglamlari.get(ad) ?? ilk;
+    const sahip = (k: BekleyenFoto) => baglam(this.fotoSahipleri.get(k.islemId) ?? 'a');
+    return {
+      ...ilk,
+      depo: {
+        kaydet: k => { this.fotoSahipleri.set(k.islemId, this.fotoBaslatan); return ilk.depo.kaydet(k); },
+        durumGuncelle: (id, f) => {
+          this.fotoCalisan = this.fotoSahipleri.get(id) ?? 'a';
+          return baglam(this.fotoCalisan).depo.durumGuncelle(id, f);
+        },
+        sil: id => baglam(this.fotoSahipleri.get(id) ?? 'a').depo.sil(id),
+      },
+      ortam: () => baglam(this.fotoCalisan).ortam(),
+      ui: {
+        durum: m => { for (const b of this.fotoBaglamlari.values()) b.ui.durum(m); },
+        basari: (k, m, r) => sahip(k).ui.basari(k, m, r),
+        hata: (k, m) => sahip(k).ui.hata(k, m),
+      },
+      bitti: (k, r) => {
+        const b = sahip(k);
+        this.fotoSahipleri.delete(k.islemId);
+        return b.bitti?.(k, r);
+      },
+    };
+  }
+
+  tarafBirak(ad: 'a' | 'b'): void {
+    this.taraflar.delete(ad);
+    this.fotoBaglamlari.delete(ad);
+    this.temizTaraflari.get(ad)?.temiz?.bosalt();
+    this.temizTaraflari.delete(ad);
+  }
+
+  temizTarafi(ad: 'a' | 'b'): Pick<OkuyucuServis, 'temiz' | 'temizYukleme' | 'temizAtlasIzi'> {
+    if (ad === 'a') return this;
+    let t = this.temizTaraflari.get(ad);
+    if (!t) {
+      t = { temiz: null, temizYukleme: null, temizAtlasIzi: () => null };
+      this.temizTaraflari.set(ad, t);
+    }
+    return t;
+  }
+
+  sonTarafKapandi(son: boolean): void {
+    const dirty = this.penModel.dirtyFileIds();
+    void this.saver.flush();
+    void this.uploader.request(dirty);
+    if (son) {
+      this.penModel.clear();
+      this.penFileNames.clear();
+    }
   }
 
   readonly hesapAl = (): string | null => rememberedUser()?.email || null;
@@ -145,22 +254,24 @@ export class OkuyucuServis {
     return this.ocrKaynak;
   };
 
-  readonly temizAl = (): Promise<TemizYaziOkuyucu<TemizYazici> | null> => {
-    this.temizYukleme ??= import('./temizYaziBagla').then(m => {
-      const s = this.k.temiz.sahte();
+  readonly temizAl = (ad: 'a' | 'b' = 'a'): Promise<TemizYaziOkuyucu<TemizYazici> | null> => {
+    const taraf = this.temizTarafi(ad);
+    const k = this.taraflar.get(ad) ?? this.k;
+    taraf.temizYukleme ??= import('./temizYaziBagla').then(m => {
+      const s = k.temiz.sahte();
       const t = m.temizYaziKur({
         kaynak: this.ocrKaynakAl,
-        boyut: this.k.temiz.boyut,
-        tercih: this.k.temiz.tercih(),
-        degisti: this.k.temiz.degisti,
-        atlas: { kok: () => this.k.yer()?.rootId ?? null, hesap: this.hesapAl },   // task 6.4e-2b
+        boyut: k.temiz.boyut,
+        tercih: k.temiz.tercih(),
+        degisti: k.temiz.degisti,
+        atlas: { kok: () => k.yer()?.rootId ?? null, hesap: this.hesapAl },   // task 6.4e-2b
         ...(s ? { eslesmeler: s.eslesmeler, yazici: s.yazici } : {}),
       });
-      this.temizAtlasIzi = () => m.atlasIzi;
-      this.temiz = t;
+      taraf.temizAtlasIzi = () => m.atlasIzi;
+      taraf.temiz = t;
       return t;
-    }, e => { this.temizYukleme = null; console.warn('Temiz yazı yüklenemedi; sayfalar orijinal gösteriliyor.', e); return null; });
-    return this.temizYukleme;
+    }, e => { taraf.temizYukleme = null; console.warn('Temiz yazı yüklenemedi; sayfalar orijinal gösteriliyor.', e); return null; });
+    return taraf.temizYukleme;
   };
 
   // The page-wide listeners, bound once (initOkuyucu). The page hides / closes: what changed is written at once
