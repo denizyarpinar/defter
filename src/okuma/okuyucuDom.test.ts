@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import html from '../../index.html?raw';
+// @ts-expect-error Node built-in used by this test; the project has no @types/node dependency.
+import { readFileSync } from 'node:fs';
+import { chromium } from 'playwright-core';
 import okuyucuCephe from './Okuyucu.ts?raw';
 import okuyucuTaraf from './OkuyucuTaraf.ts?raw';
 const okuyucuKaynak = okuyucuCephe + okuyucuTaraf;
+// Vitest stubs CSS imports; inspect the actual stylesheet text instead.
+const styles: string = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 import { OKUYUCU_BALON_IDLERI, OKUYUCU_IDLERI, okuyucuDom } from './okuyucuDom';
 
 // Two books, step A1 (node, no DOM): the reader markup in index.html and okuyucuDom's fields match.
@@ -94,5 +99,62 @@ describe('okuyucuDom (A1)', () => {
 
   it("Okuyucu.ts no longer looks elements up with $('#…')", () => {
     expect(okuyucuKaynak).not.toMatch(/\$(<[^>]*>)?\('#/);
+  });
+});
+
+
+describe('okuyucuDom (A5)', () => {
+  const sablon = html.match(/<template id="okuyucuBSablon">([\s\S]*?)<\/template>/)?.[1].trim();
+  const aBas = html.indexOf('<div id="reader"');
+  const aSon = html.indexOf('<template id="okuyucuBSablon">');
+  const a = html.slice(aBas, aSon).trim();
+  const idler = (s: string) => [...s.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+
+  it('B is an exact copy of the complete reader, with every id and id reference suffixed', () => {
+    expect(sablon).toBeDefined();
+    const b = sablon!;
+    expect(idler(b)).toEqual(idler(a).map(id => id + 'B'));
+    expect(new Set(idler(b)).size).toBe(idler(b).length);
+    const beklenen = a.replace(/\s(id|for|aria-controls|aria-labelledby|href)="([^"]+)"/g, (all, attr: string, value: string) => {
+      if (attr === 'href') return value.startsWith('#') ? ` ${attr}="${value}B"` : all;
+      return ` ${attr}="${value.split(/\s+/).map(v => v + 'B').join(' ')}"`;
+    });
+    expect(b).toBe(beklenen);
+  });
+
+  it('B exists only in inert template content, outside document id lookup and CSS selection', async () => {
+    const browser = await chromium.launch({ channel: 'chrome', headless: true });
+    try {
+      const page = await browser.newPage();
+      await page.route('**/*', route => route.abort());
+      await page.setContent(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''));
+      const result = await page.evaluate(() => {
+        const template = document.getElementById('okuyucuBSablon') as HTMLTemplateElement;
+        const ids = [...template.content.querySelectorAll('[id]')].map(el => el.id);
+        return { ids, outside: document.querySelectorAll('[id$="B"]').length,
+          found: ids.filter(id => document.getElementById(id) !== null),
+          styled: [...document.querySelectorAll('#okuyucuB, #readerB, #spreadB')].length };
+      });
+      expect(result.ids).toEqual(idler(a).map(id => id + 'B'));
+      expect(result.outside).toBe(0);
+      expect(result.found).toEqual([]);
+      expect(result.styled).toBe(0);
+    } finally { await browser.close(); }
+  }, 30000);
+
+  it('reader id selectors keep equal-specificity A/B pairs and no bare reader ids', () => {
+    const css = styles.replace(/\/\*[\s\S]*?\*\//g, '');
+    const aIds = new Set(idler(a));
+    let pairs = 0;
+    const remaining = css.replace(/:is\(([^()]*)\)/g, (all, body: string) => {
+      const first = body.split(',')[0].trim().slice(1);
+      if (!aIds.has(first)) return all;
+      expect(body.split(',').map(s => s.trim())).toEqual(['#' + first, '#' + first + 'B']);
+      pairs++;
+      return '';
+    });
+    expect(pairs).toBeGreaterThan(0);
+    expect(remaining).not.toMatch(/#okuyucu\s/);
+    for (const id of aIds) expect(remaining).not.toMatch(new RegExp('#' + id + '(?![\\w-])'));
   });
 });

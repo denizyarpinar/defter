@@ -109,6 +109,7 @@ try {
         return route.fulfill({ status: 404, body: '{}' });
       });
       await context.addInitScript(({ scope }) => {
+        localStorage.setItem('defter-duyuru-gizle:gelecek-ozellikler-v1', '1');
         sessionStorage.setItem('defter-oturum', JSON.stringify({ value: 'fake-summary-test', expiresAt: Date.now() + 3600000, aktif: 'dar', scopes: [scope] }));
       }, { scope });
       const page = await context.newPage();

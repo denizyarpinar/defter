@@ -241,6 +241,108 @@
         </div>
       </div>
 
+      <template id="okuyucuBSablon">
+        <div id="readerB" hidden>
+        <div class="r-top">
+          <button class="rb" id="rCloseB">← <span class="lbl" data-t="okuyucu.kitapligaDon">Kitaplığa dön</span></button>
+          <div class="r-title"><b id="rBookB" data-t="okuyucu.kitap">Kitap</b><span id="rChapB"></span></div>
+        </div>
+        <div class="r-body">
+          <div id="spreadWrapB"><div id="spreadB"></div></div>
+        </div>
+        <div class="r-bottom">
+          <button class="arrow" id="prevB" aria-label="Önceki sayfa" data-t-aria="okuyucu.oncekiSayfa">‹</button>
+          <span class="pno" id="pnoB"></span>
+          <button class="arrow" id="nextB" aria-label="Sonraki sayfa" data-t-aria="okuyucu.sonrakiSayfa">›</button>
+        </div>
+        <div id="okuyucuB" hidden>
+          <div class="o-top">
+            <button class="o-tocbtn" id="oTocBtnB" type="button" aria-label="İçindekiler" data-t-aria="okuyucu.icindekiler" aria-expanded="false" aria-controls="oTocB">☰</button>
+            <button class="o-arabtn" id="oAraBtnB" type="button" title="Ara (Ctrl+F)" aria-label="Bu materyalde ara" data-t-title="okuyucu.araIpucu" data-t-aria="okuyucu.araEtiket" aria-expanded="false" aria-controls="oAraB">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.2 15.2L20.5 20.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span data-t="genel.ara">Ara</span>
+            </button>
+            <div class="o-title"><b id="oBookB"></b><span id="oChapB"></span></div>
+            <div class="o-ara" id="oAraB" role="search" hidden>
+              <input id="oAraKutuB" type="search" enterkeyhint="search" placeholder="Bu materyalde ara" aria-label="Bu materyalde ara" data-t-ph="okuyucu.araEtiket" data-t-aria="okuyucu.araEtiket" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+              <span class="o-ara-sayac" id="oAraSayacB" aria-live="polite"></span>
+              <span class="o-ara-not" id="oAraNotB" hidden></span>
+              <button class="o-araik" id="oAraOncekiB" type="button" title="Önceki (Shift+Enter)" aria-label="Önceki eşleşme" data-t-title="okuyucu.oncekiIpucu" data-t-aria="okuyucu.oncekiEslesme" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5L9 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="o-araik" id="oAraSonrakiB" type="button" title="Sonraki (Enter)" aria-label="Sonraki eşleşme" data-t-title="okuyucu.sonrakiIpucu" data-t-aria="okuyucu.sonrakiEslesme" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5L15 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="o-araik" id="oAraKapatB" type="button" title="Aramayı kapat (Esc)" aria-label="Aramayı kapat" data-t-title="okuyucu.aramaKapatIpucu" data-t-aria="okuyucu.aramaKapat">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <button class="o-penbtn" id="oPenBtnB" type="button" aria-pressed="false" aria-controls="oToolsB" title="Kalem" data-t-title="okuyucu.kalem">✎ <span data-t="okuyucu.kalem">Kalem</span></button>
+            <div class="o-seg" id="oModeB" role="group" aria-label="Okuma modu" data-t-aria="okuyucu.okumaModu">
+              <button type="button" data-m="kitap" data-t="okuyucu.kitap">Kitap</button><button type="button" data-m="pdf">PDF</button>
+            </div>
+            <span class="o-pno" id="oPnoB"></span>
+            <button class="o-close" id="oCloseB" aria-label="Okuyucuyu kapat" data-t-aria="okuyucu.kapat">×</button>
+          </div>
+          <div class="o-bar" id="oBarB" hidden>
+            <div class="o-tabs" id="oTabsB" role="tablist" aria-label="Materyal" data-t-aria="okuyucu.materyal"></div>
+            <div class="o-files" id="oFilesB" hidden>
+              <select id="oFileB" aria-label="Dosya seç" data-t-aria="okuyucu.dosyaSec"></select>
+              <button class="o-sol" id="oSolB" type="button" aria-pressed="false" data-t="okuyucu.cozumGoster">Çözümü göster</button>
+            </div>
+            <button class="o-cop" id="oCopB" type="button" title="Dosyayı çöpe at" aria-label="Dosyayı çöpe at" data-t-title="okuyucu.dosyaCop" data-t-aria="okuyucu.dosyaCop" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.6h5V7M6.4 7l.9 12.4A1.6 1.6 0 0 0 8.9 21h6.2a1.6 1.6 0 0 0 1.6-1.6L17.6 7M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="o-sekle" id="oSayfaEkleB" type="button" title="Sayfa ekle" aria-label="Sayfa ekle" data-t-title="okuyucu.sayfaEkle" data-t-aria="okuyucu.sayfaEkle" aria-haspopup="dialog" aria-expanded="false" aria-controls="oSayfaEkleBalonB" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8.5L18 7v13.5H6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10.5v6M9 13.5h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span class="o-sekle-yuzde" hidden></span>
+            </button>
+            <button class="o-foto" id="oFotoB" type="button" title="Fotoğraf ekle" aria-label="Fotoğraf ekle" data-t-title="okuyucu.fotoEkle" data-t-aria="okuyucu.fotoEkle">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1.6 2.4H20a1.6 1.6 0 0 1 1.6 1.6v10.4A1.6 1.6 0 0 1 20 20H4a1.6 1.6 0 0 1-1.6-1.6V8A1.6 1.6 0 0 1 4 6.4h3.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span data-t="okuyucu.fotoEkle">Fotoğraf ekle</span>
+            </button>
+            <input id="oFotoInputB" type="file" accept="image/*" multiple hidden />
+            <button class="o-foto o-dosya" id="oDosyaB" type="button" title="Dosya ekle" aria-label="Dosya ekle" data-t-title="okuyucu.dosyaEkle" data-t-aria="okuyucu.dosyaEkle">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a1.6 1.6 0 0 0-1.6 1.6v14.8A1.6 1.6 0 0 0 7 21h10a1.6 1.6 0 0 0 1.6-1.6V7.6z M14 3v4.6h4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 11v6M9 14h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span data-t="okuyucu.dosyaEkle">Dosya ekle</span>
+            </button>
+            <input id="oDosyaInputB" type="file" multiple hidden />
+            <button class="o-foto o-dosya o-oku" id="oOkuB" type="button" title="El yazısını oku" aria-label="El yazısını oku" data-t-title="okuyucu.elYazisiOku" data-t-aria="okuyucu.elYazisiOku" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5c2.2-3 3.6-4.4 5-4.4 1.6 0 .6 3.4 2.2 3.4 1.3 0 2.4-2.2 3.6-2.2.9 0 1.2 1.5 2.4 1.5.8 0 1.6-.6 2.8-1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.8 4.2l3 3L10 15l-3.6.6.6-3.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+              <span data-t="okuyucu.elYazisiOku">El yazısını oku</span>
+            </button>
+            <span class="o-temizgrup" id="oTemizGrupB" hidden>
+              <button class="o-temizbtn" id="oTemizB" type="button" aria-pressed="true" aria-label="Temiz yazı" data-t-aria="okuyucu.temizYazi">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h10.5L19 7v13.5H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 10.5c1-1.2 1.8-1.2 2.4 0s1.4 1.2 2.4 0 1.8-1.2 2.4 0M8 15c1-1.2 1.8-1.2 2.4 0s1.4 1.2 2.4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                <span class="o-uzun" data-t="okuyucu.temizYazi">Temiz yazı</span><span class="o-kisa"></span>
+              </button>
+              <button class="o-temizstil" id="oTemizStilB" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="oTemizBalonB" aria-label="Temiz yazı stili" data-t-aria="okuyucu.temizStil">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </span>
+          </div>
+          <div class="o-tools" id="oToolsB" role="toolbar" aria-label="Kalem araçları" data-t-aria="okuyucu.kalemAraclari" hidden></div>
+          <div class="o-msg" id="oMsgB" hidden></div>
+          <div class="o-scroll" id="oScrollB">
+            <div class="o-pages" id="oPagesB"></div>
+          </div>
+          <div class="o-kitap" id="oKitapB" hidden><div class="o-zoom" id="oZoomB"><div class="o-spread" id="oSpreadB"></div></div></div>
+          <div class="o-foot" id="oFootB" hidden>
+            <div class="o-sl">
+              <input type="range" id="oSliderB" min="1" max="1" value="1" step="1" aria-label="Sayfa" data-t-aria="okuyucu.sayfa" />
+              <div class="o-bubble" id="oBubbleB" hidden></div>
+            </div>
+          </div>
+          <div class="o-scrim" id="oScrimB" hidden></div>
+          <aside class="o-toc" id="oTocB" hidden aria-label="İçindekiler" data-t-aria="okuyucu.icindekiler">
+            <div class="o-tochead"><b data-t="okuyucu.icindekiler">İçindekiler</b><button class="o-tocedit" id="oTocEditB" type="button" aria-pressed="false" hidden data-t="okuyucu.duzenle">Düzenle</button><button class="o-close" id="oTocCloseB" type="button" aria-label="İçindekileri kapat" data-t-aria="okuyucu.icindekileriKapat">×</button></div>
+            <div class="o-tocdurum" id="oTocDurumB" role="status" aria-live="polite" hidden></div>
+            <nav class="o-toclist" id="oTocListB"></nav>
+          </aside>
+        </div>
+      </div>
+      </template>
+
       <div id="toast" role="status" aria-live="polite"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
