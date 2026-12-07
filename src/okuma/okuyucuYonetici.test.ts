@@ -73,9 +73,10 @@ it('forwards the original keyboard event to A without focus, then only to the la
   manager.keydown(e);
   expect(b.keydown).toHaveBeenCalledExactlyOnceWith(e);
   expect(a.keydown).toHaveBeenCalledTimes(1);
-  manager.resize();
+  manager.resize();   // D1-1: the focused side first, then the other open side
   expect(b.resize).toHaveBeenCalledTimes(1);
-  expect(a.resize).not.toHaveBeenCalled();
+  expect(a.resize).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(b.resize).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(a.resize).mock.invocationCallOrder[0]);
 });
 
 it('binds keyboard capture and resize once and removes the identical handlers on dispose', () => {
@@ -238,4 +239,56 @@ it('D1-0 d: two manager instances keep their subscribers apart', () => {
   m1.resize();
   expect(f1).toHaveBeenCalledTimes(2);
   expect(f2).not.toHaveBeenCalled();
+});
+
+// D1-1: side by side both sides change size
+function sirali(sira: string[], ad: string, open = true) {
+  const t = taraf(open);
+  t.resize = vi.fn(() => { sira.push(ad); });
+  return t;
+}
+
+it('D1-1 a: with B open, resize runs the focused side, then the other open side, then the subscribers', () => {
+  const sira: string[] = [];
+  const a = sirali(sira, 'a'), b = sirali(sira, 'b');
+  const m = new OkuyucuYonetici({ a, b }, { sonTarafKapandi: vi.fn() });
+  m.boyutDinle(() => { sira.push('abone1'); });
+  m.boyutDinle(() => { sira.push('abone2'); });
+  m.resize();
+  expect(sira).toEqual(['a', 'b', 'abone1', 'abone2']);
+  sira.length = 0;
+  m.odakla('b');
+  m.resize();
+  expect(sira).toEqual(['b', 'a', 'abone1', 'abone2']);
+});
+
+it('D1-1 b: without B the order is the one of before (A, then the subscribers)', () => {
+  const sira: string[] = [];
+  const m = new OkuyucuYonetici({ a: sirali(sira, 'a') }, { sonTarafKapandi: vi.fn() });
+  m.boyutDinle(() => { sira.push('abone'); });
+  m.odakla('b');   // no B: ignored
+  m.resize();
+  expect(sira).toEqual(['a', 'abone']);
+});
+
+it('D1-1 c: yerlesimDegisti (B opened / closed, no window resize) reaches both sides and the subscribers', () => {
+  const sira: string[] = [];
+  const m = new OkuyucuYonetici({ a: sirali(sira, 'a'), b: sirali(sira, 'b') }, { sonTarafKapandi: vi.fn() });
+  m.boyutDinle(() => { sira.push('abone'); });
+  m.yerlesimDegisti();
+  expect(sira).toEqual(['a', 'b', 'abone']);
+});
+
+it('D1-1 d: a closed other side gets no resize; the focused side always does (as before)', () => {
+  const sira: string[] = [];
+  const a = sirali(sira, 'a'), b = sirali(sira, 'b', false);
+  const m = new OkuyucuYonetici({ a, b }, { sonTarafKapandi: vi.fn() });
+  m.resize();
+  m.yerlesimDegisti();
+  expect(sira).toEqual(['a', 'a']);
+  sira.length = 0;
+  m.odakla('b');
+  a.open = false;
+  m.resize();
+  expect(sira).toEqual(['b']);
 });

@@ -155,3 +155,76 @@ describe('makeRoom', () => {
     expect(freed).toEqual(['ana1']);
   });
 });
+
+describe('D1-1: two sides share one budget', () => {
+  const s = (side: 'a' | 'b', page: number, kind: CanvasEntry['kind'], mp: number, visible: boolean): CanvasEntry => ({ ...e(page, kind, mp, visible), taraf: side });
+  function setup() {
+    const freed: string[] = [];
+    const b = new CanvasBudget(TOUCH_LIMITS);
+    const add = (key: string, entry: CanvasEntry) => b.set(key, entry, () => { freed.push(key); b.delete(key); });
+    return { b, add, freed };
+  }
+
+  it('A and B use the same page number under their own keys; neither overwrites the other', () => {
+    const { b, add } = setup();
+    add('a:ana3', s('a', 3, 'ana', 4, true));
+    add('b:ana3', s('b', 3, 'ana', 2, true));
+    expect(b.keys).toEqual(['a:ana3', 'b:ana3']);
+    expect(b.used).toBe(6 * MP);
+    expect(b.entries()).toEqual([['a:ana3', s('a', 3, 'ana', 4, true)], ['b:ana3', s('b', 3, 'ana', 2, true)]]);
+  });
+
+  it("markVisible('b', …) changes only B's entries", () => {
+    const { b, add } = setup();
+    add('a:ana3', s('a', 3, 'ana', 4, true));
+    add('a:ana5', s('a', 5, 'ana', 4, false));
+    add('b:ana3', s('b', 3, 'ana', 4, true));
+    b.markVisible('b', () => false);
+    expect(b.entries().map(([k, x]) => [k, x.visible])).toEqual([['a:ana3', true], ['a:ana5', false], ['b:ana3', false]]);
+    b.markVisible('a', p => p === 5);
+    expect(b.entries().map(([k, x]) => [k, x.visible])).toEqual([['a:ana3', false], ['a:ana5', true], ['b:ana3', false]]);
+  });
+
+  it("B's room never takes a visible A canvas; A's off-screen ones count as the farthest for B", () => {
+    const { b, add, freed } = setup();
+    add('a:ana3', s('a', 3, 'ana', 8, true));
+    add('a:ana9', s('a', 9, 'ana', 4, false));
+    add('b:ana1', s('b', 1, 'ana', 4, false));
+    add('b:ana2', s('b', 2, 'ana', 4, true));
+    add('b:ana8', s('b', 8, 'ana', 4, false));
+    // 24 used, B wants 8 more for its page 2: A's off-screen page goes first, then B's farthest (8 from focus 2)
+    expect(b.reserve(8 * MP, true, 2, 'b')).toBe(8 * MP);
+    expect(freed).toEqual(['a:ana9', 'b:ana8']);
+    b.makeRoom(100 * MP, 2, 'b');
+    expect(freed).toEqual(['a:ana9', 'b:ana8', 'b:ana1']);
+    expect(b.keys).toContain('a:ana3');
+    expect(b.keys).toContain('b:ana2');
+  });
+
+  it("all of B's canvases gone: A's keys, pixels and visibility are as before", () => {
+    const { b, add } = setup();
+    add('a:ana3', s('a', 3, 'ana', 4, true));
+    add('a:detay3', s('a', 3, 'detay', 2, true));
+    add('a:ana4', s('a', 4, 'ana', 4, false));
+    const before = b.entries();
+    add('b:ana3', s('b', 3, 'ana', 4, true));
+    add('b:detay3+', s('b', 3, 'detay', 1, true));
+    b.markVisible('b', () => false);
+    for (const k of b.keys.filter(k => k.startsWith('b:'))) b.delete(k);
+    expect(b.entries()).toEqual(before);
+  });
+
+  it('only A: the order of before (entries marked a or unmarked, the caller a or nothing)', () => {
+    const plain: [string, CanvasEntry][] = [
+      ['ana3', e(3, 'ana', 4, true)], ['ana1', e(1, 'ana', 4, false)], ['ana5', e(5, 'ana', 4, false)],
+      ['ana6', e(6, 'ana', 4, false)], ['detay6', e(6, 'detay', 3, false)],
+    ];
+    const marked = plain.map(([k, x]) => ['a:' + k, { ...x, taraf: 'a' as const }] as [string, CanvasEntry]);
+    for (const need of [3, 6, 9, 100]) {
+      const old = toFree(plain, need * MP, 3);
+      expect(toFree(plain, need * MP, 3, 'a')).toEqual(old);
+      expect(toFree(marked, need * MP, 3, 'a')).toEqual(old.map(k => 'a:' + k));
+    }
+    expect(toFree(plain, 9 * MP, 3)).toEqual(['detay6', 'ana6', 'ana1']);
+  });
+});

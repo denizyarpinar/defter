@@ -19,14 +19,23 @@ export const MIN_SHARE = 0.25;
 
 export type CanvasKind = 'ana' | 'detay';   // the page itself / the sharp zoomed part over it
 
-export interface CanvasEntry { page: number; kind: CanvasKind; px: number; visible: boolean }
+// Two books side by side (D1-1): every entry belongs to a side; keys carry it too ("a:ana3", "b:ana3").
+// No side = 'a' (the single reader of before).
+export type CanvasSide = 'a' | 'b';
+
+export interface CanvasEntry { page: number; kind: CanvasKind; px: number; visible: boolean; taraf?: CanvasSide }
+
+const sideOf = (e: CanvasEntry): CanvasSide => e.taraf ?? 'a';
 
 // Which canvases to free so that `need` more pixels fit: only off-screen ones, zoom details before
 // pages, and the farthest from the page the reader is on first. May free less than needed.
-export function toFree(entries: [string, CanvasEntry][], need: number, focus: number): string[] {
+// D1-1: the distance counts only for the caller's side; the other side's off-screen ones are "farthest".
+// (Priorities between the sides come in slice 2.) One side only: the order of before.
+export function toFree(entries: [string, CanvasEntry][], need: number, focus: number, side: CanvasSide = 'a'): string[] {
   if (need <= 0) return [];
+  const far = (e: CanvasEntry) => sideOf(e) === side ? Math.abs(e.page - focus) : Infinity;
   const off = entries.filter(([, e]) => !e.visible)
-    .sort(([, a], [, b]) => (a.kind === b.kind ? 0 : a.kind === 'detay' ? -1 : 1) || Math.abs(b.page - focus) - Math.abs(a.page - focus));
+    .sort(([, a], [, b]) => (a.kind === b.kind ? 0 : a.kind === 'detay' ? -1 : 1) || (far(a) === far(b) ? 0 : far(b) > far(a) ? 1 : -1));
   const out: string[] = [];
   for (const [key, e] of off) {
     if (need <= 0) break;
@@ -68,6 +77,10 @@ export class CanvasBudget {
 
   get count(): number { return this.items.size; }
 
+  // D1-1: what the budget holds now (copies; the dev hook's state, the tests)
+  get keys(): string[] { return [...this.items.keys()]; }
+  entries(): [string, CanvasEntry][] { return [...this.items].map(([k, { free: _f, ...e }]) => [k, e]); }
+
   // free(): called when the budget needs the room; it must release the canvas and call delete(key).
   set(key: string, e: CanvasEntry, free: () => void): void {
     this.items.set(key, { ...e, free });
@@ -83,22 +96,23 @@ export class CanvasBudget {
     this.changed();
   }
 
-  markVisible(isVisible: (page: number) => boolean): void {
-    for (const e of this.items.values()) e.visible = isVisible(e.page);
+  // Only the side's own entries: its page numbers say nothing about the other side's.
+  markVisible(side: CanvasSide, isVisible: (page: number) => boolean): void {
+    for (const e of this.items.values()) if (sideOf(e) === side) e.visible = isVisible(e.page);
   }
 
-  // Free off-screen canvases until `need` more pixels fit under the total.
-  makeRoom(need: number, focus: number): void {
+  // Free off-screen canvases until `need` more pixels fit under the total (the caller's side measures the distance).
+  makeRoom(need: number, focus: number, side: CanvasSide = 'a'): void {
     const over = this.used + need - this.limits.total;
     if (!(over > 0)) return;   // also NaN / -Infinity (no total on a desktop): nothing to free
-    for (const key of toFree([...this.items].map(([k, e]) => [k, e]), over, focus)) this.items.get(key)?.free();
+    for (const key of toFree([...this.items].map(([k, e]) => [k, e]), over, focus, side)) this.items.get(key)?.free();
   }
 
   // Pixels a new canvas for `page` may have (≤ want). Visible pages make room first; an off-screen
   // page gets nothing (0) when less than MIN_SHARE of what it wants is left.
-  reserve(want: number, visible: boolean, focus: number): number {
+  reserve(want: number, visible: boolean, focus: number, side: CanvasSide = 'a'): number {
     const w = Math.min(want, this.limits.perCanvas);
-    if (visible) this.makeRoom(w, focus);
+    if (visible) this.makeRoom(w, focus, side);
     const cap = Math.min(w, allowance(this.used, this.limits));
     if (!visible && cap < w * MIN_SHARE) return 0;
     return cap;

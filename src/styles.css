@@ -756,6 +756,26 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 /* task 6.K6a: a topic without materials: only Fotoğraf / Dosya ekle in the bar */
 :is(#okuyucu, #okuyucuB).o-materyalsiz :is(#oPenBtn, #oPenBtnB), :is(#okuyucu, #okuyucuB).o-materyalsiz :is(#oAraBtn, #oAraBtnB), :is(#okuyucu, #okuyucuB).o-materyalsiz :is(#oMode, #oModeB) { display: none }
 .o-penbtn.bekleyen::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #e0a040; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .35) }
+/* D1-1, two books side by side (only with ?ikiKitap=1): "Yanına kitap aç" left of the pen, like it (mockup iki-kitap.css);
+   up to 1024 px only the icon. 40 px to look at, 44 px to tap (as .o-tst::after) */
+.o-yanina { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap }
+.o-yanina[hidden] { display: none }
+.o-yanina svg { width: 18px; height: 18px; flex: none }
+.o-yanina::after { content: ''; position: absolute; inset: -2px }
+@container okuyucu (max-width: 1024px) {
+  .o-yanina { min-width: 40px; padding: 0 10px }
+  .o-yanina span { display: none }
+}
+/* B open: fixed halves (left / right, iPad portrait top / bottom); no class, no change (B closed, no lock).
+   The A/B pair first (equal specificity, A5), then B's own half */
+#app.ik-yan :is(#reader, #readerB) { right: 50% }
+#app.ik-yan #readerB { left: 50%; right: 0 }
+#app.ik-ust :is(#reader, #readerB) { bottom: 50% }
+#app.ik-ust #readerB { top: 50%; bottom: 0 }
+/* the thin line on B's inner edge (mockup .ik-cizgi, Klasik colours), over B's own padding, under no button */
+#app:is(.ik-yan, .ik-ust) #readerB::before { content: ''; position: absolute; z-index: 30; pointer-events: none }
+#app.ik-yan #readerB::before { top: 0; bottom: 0; left: 0; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-ust #readerB::before { left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
 .o-tools { flex: none; box-sizing: border-box; height: 58px; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 0 12px; overflow: hidden; color: #f5ecdf;
   background: rgba(0, 0, 0, .24); border-bottom: 1px solid rgba(255, 255, 255, .08); touch-action: manipulation }
 .o-tools[hidden] { display: none }

@@ -6,6 +6,8 @@ export interface TarafSecenek {
   kalemTercihAnahtari: 'defter.kalem' | 'defter.kalem.b';
   boyut(): { w: number; h: number };
   yanYana(): boolean;
+  // D1-1, B only: pen, search, zoom and the Drive-writing buttons stay hidden / off (K131); A: absent
+  kisitli?: boolean;
 }
 
 export interface YonetilenTaraf {
@@ -37,10 +39,17 @@ export class OkuyucuYonetici {
   odakla = (ad: 'a' | 'b'): void => { if (this.taraflar[ad]) this.odak = ad; };
   private hedef = (): YonetilenTaraf => (this.odak && this.taraflar[this.odak]) || this.taraflar.a;
   keydown = (e: KeyboardEvent): void => { this.hedef().keydown(e); };
+  // D1-1: the focused side, then the other side if its reader is open (side by side both change), then the
+  // subscribers in registration order. With A only: as before.
   resize = (): void => {
-    this.hedef().resize();
+    const h = this.hedef();
+    h.resize();
+    for (const t of [this.taraflar.a, this.taraflar.b]) if (t && t !== h && t.isOkuyucuOpen()) t.resize();
     for (const f of [...this.boyutDinleyicileri]) f();
   };
+
+  // B opened / closed: the same path as a window resize (none comes, the window stayed the same)
+  yerlesimDegisti = (): void => { this.resize(); };
 
   // Called after the closing side marks itself closed; the service keeps the
   // original flush → request → model → file names order in one place.

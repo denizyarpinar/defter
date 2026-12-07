@@ -93,6 +93,7 @@ import { PageContent, pageKind } from './sayfaIcerik';
 import { PAD_TOP, canvasSize, currentPage, layoutPages, visibleRange, type Layout } from './sanalListe';
 import { anchorPoint, covers, detailRect, pdfLeft, tapZone, visiblePart, type Rect } from './yakinlastirma';
 import { ZoomController } from './zoomKontrol';
+import { gizliTut, yakinlastirmayiKapat } from './ikiKitap';
 
 // Full-screen reader. PDF mode (task 3.2): pages one under the other.
 // Book mode (task 3.3, kitapModu.ts): two pages side by side, pages turn.
@@ -205,12 +206,13 @@ sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
     // task 6.4e-3: so has the handwriting panel's correction box
     if (!this.open || document.getElementById('fotoPanel') || document.getElementById('dosyaPanel') || document.getElementById('copOnay') || document.getElementById('ocrDuzelt')) return;
     // task 6.3c: Ctrl/Cmd+F opens our search box (not the browser's)
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (!this.konusuz && !this.bosDurum) this.arama.ac(); return; }
+    // D1-1: B (kisitli) has no search in slice 1: the key does nothing there (the browser's box stays shut too)
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (!this.s.kisitli && !this.konusuz && !this.bosDurum) this.arama.ac(); return; }
     // The editor's document capture handler cancels the drag; leave its panel open.
     if (e.key === 'Escape' && this.duzenleyici?.surukleniyor) return;
     if (e.key === 'Escape') { e.stopPropagation(); if (this.toolbar?.closePopover() || this.temizDugme?.balonKapat() || this.sayfaEkleBalon?.balonKapat()) return; if (this.tocOpen) this.closeToc(); else if (this.arama.acik) this.arama.kapat(); else this.closeOkuyucu(); return; }
     // pen mode: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z and Ctrl+Y redo (not while typing somewhere)
-    if (this.penOn && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e.target)) {
+    if (!this.s.kisitli && this.penOn && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e.target)) {
       const k = e.key.toLowerCase();
       if (k === 'z' || (k === 'y' && e.ctrlKey && !e.shiftKey)) {
         e.preventDefault();
@@ -401,8 +403,14 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
   this.driveLocation = yer;
   this.dom.okuyucu.addEventListener('pointerdown', this.odakla, { signal: this.dinleyiciler.signal, capture: true, passive: true });
   this.photoBox = new FotoDurumKutusu(this.dom.bar);
+  // D1-1 (K131): in B the pen, search and the Drive-writing buttons stay hidden; nothing of B's own sets them visible
+  if (this.s.kisitli) {
+    const d = this.dom;
+    for (const b of [d.penBtn, d.araBtn, d.foto, d.dosya, d.oku, d.sayfaEkle, d.cop, d.tocEdit]) gizliTut(b);
+  }
   // task 4.8c, development only (not in the build): window.defterSurumler() lists the open PDF's revisions
-  if (import.meta.env.DEV) {
+  // (D1-1: A's only; B doesn't take the page's dev hooks over)
+  if (import.meta.env.DEV && !this.s.kisitli) {
     void import('../drive/surumler').then(m => m.installRevisionHelper(() => {
       if (!this.open || !this.pages.length) return null;
       const p = this.pages[this.focusPage()];
@@ -565,6 +573,7 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     penBlocksGestures: () => this.pen.blocksGestures(),
     fingerPan: () => this.penOn && this.pen.penMode && this.mode === 'pdf',
   });
+  if (this.s.kisitli) yakinlastirmayiKapat(this.zoom);   // D1-1: B stays at 100 % (no detail canvases)
 
   // Task 4.6: pen button, tool bar, live drawing
   this.toolbar = new PenToolbar(this.dom.tools, {
@@ -2665,12 +2674,12 @@ sharpen = (): void => {
   const view = this.zoom.zoomed ? (this.mode === 'pdf' ? this.dom.scroll : this.dom.kitap).getBoundingClientRect() : null;
   if (!view) { for (const m of this.mounted.values()) m.detail?.(null); return; }
   // task 3.7: the visible pages (two in book mode) share what the budget has left for sharp parts
-  this.servis.budget.markVisible(this.isVisible);
+  this.servis.budget.markVisible(this.s.ad, this.isVisible);
   for (const [i, m] of this.mounted) if (!this.isVisible(i)) m.detail?.(null);
   const list = [...this.mounted].filter(([i, m]) => m.detail && this.isVisible(i));
   const wants = list.map(([, m]) => m.detailWant?.(view) ?? 0);
   // room for the new sharp parts: off-screen pages go first (only as much as needed)
-  this.servis.budget.makeRoom(wants.reduce((a, b) => a + b, 0) - this.servis.budget.usedBy('detay'), this.focusPage());
+  this.servis.budget.makeRoom(wants.reduce((a, b) => a + b, 0) - this.servis.budget.usedBy('detay'), this.focusPage(), this.s.ad);
   const caps = shareBudget(this.servis.budget.limits.total - this.servis.budget.usedBy('ana'), wants);
   list.forEach(([, m], k) => m.detail!(view, caps[k] || undefined));
 };
@@ -2685,7 +2694,7 @@ isVisible = (i: number): boolean => {
 
 // Pages that came on screen get their canvas back if the budget had taken it.
 wakeVisible = (): void => {
-  this.servis.budget.markVisible(this.isVisible);
+  this.servis.budget.markVisible(this.s.ad, this.isVisible);
   for (const [i, m] of this.mounted) if (this.isVisible(i)) m.wake?.();
   this.loadVisibleFiles();
 };
@@ -2753,7 +2762,7 @@ linkCard = (url: string): string => {
 // budget, the same sharp zoom path). yenile(): clean ↔ original changed; the canvas on screen stays until the new
 // one is drawn (no grey box in between).
 mountPdf = (i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: number): void => {
-  const key = `ana${i}`, dKey = `detay${i}`, pKey = `detay${i}+`;
+  const key = `${this.s.ad}:ana${i}`, dKey = `${this.s.ad}:detay${i}`, pKey = `${this.s.ad}:detay${i}+`;   // D1-1: per side
   let canvas: HTMLCanvasElement | null = null;
   let job: { cancel(): void } | null = null;
   let gone = false;
@@ -2793,14 +2802,14 @@ mountPdf = (i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: number
   const draw = () => {
     const want = canvasSize(cssW, cssH, devicePixelRatio, this.servis.budget.limits.perCanvas);
     const visible = this.isVisible(i);
-    this.servis.budget.markVisible(this.isVisible);
-    const cap = this.servis.budget.reserve(want.w * want.h, visible, this.focusPage());
+    this.servis.budget.markVisible(this.s.ad, this.isVisible);
+    const cap = this.servis.budget.reserve(want.w * want.h, visible, this.focusPage(), this.s.ad);
     if (!cap) return;   // off screen and no room: stays grey until it is visible
     const { w, h } = cap < want.w * want.h ? canvasSize(cssW, cssH, devicePixelRatio, cap) : want;
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     canvas = c;
-    this.servis.budget.set(key, { page: i, kind: 'ana', px: w * h, visible }, sleep);
+    this.servis.budget.set(key, { page: i, kind: 'ana', px: w * h, visible, taraf: this.s.ad }, sleep);
     this.queue.set(i, async () => {
       if (!this.content || canvas !== c) return;
       const t = this.temizBaglami.temiz?.ciz(this.pages, i, p, c) ?? null;   // task 6.4e-2
@@ -2878,7 +2887,7 @@ mountPdf = (i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: number
     const d = this.renders.start(i, this.temizBaglami.temiz?.ciz(this.pages, i, p, c, r) ?? this.content.drawPdf(p, c, r));   // task 6.4e-2: clean too
     const it: Detail = { canvas: c, rect: r, pageW: b.width, job: d };
     pending = it;
-    this.servis.budget.set(pKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true }, dropDetail);
+    this.servis.budget.set(pKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true, taraf: this.s.ad }, dropDetail);
     d.promise.then(() => {
       if (pending !== it || d.cancelled()) { freeCanvas(c); return; }
       pending = null; it.job = null;
@@ -2886,7 +2895,7 @@ mountPdf = (i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: number
       baski.append(c);
       if (shown) freeCanvas(shown.canvas);
       shown = it;
-      this.servis.budget.set(dKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true }, dropDetail);
+      this.servis.budget.set(dKey, { page: i, kind: 'detay', px: r.pw * r.ph, visible: true, taraf: this.s.ad }, dropDetail);
     }, e => {
       if (pending === it) { pending = null; this.servis.budget.delete(pKey); }
       freeCanvas(c);
@@ -3001,7 +3010,7 @@ parmakSinifi = (): void => {
 };
 
 setPen = (on: boolean): void => {
-  if (on === this.penOn) return;
+  if (on === this.penOn || (on && this.s.kisitli)) return;   // D1-1: no pen in B
   if (on && !this.pages.some(p => pageKind(p) === 'pdf')) { toast(dilT('okuyucu.kalemPdfYok')); return; }
   if (on && this.ekGosteriliyor()) { toast(dilT('ek.saltOkunur')); return; }   // task 6.EK-2
   const listTop = this.dom.scroll.getBoundingClientRect().top;

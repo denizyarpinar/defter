@@ -2,13 +2,53 @@ import { viewSize } from '../ui/ekran';
 import { OkuyucuTaraf } from './OkuyucuTaraf';
 import { OkuyucuServis } from './okuyucuServis';
 import { OkuyucuYonetici } from './okuyucuYonetici';
+// D1-1: after the reader, so the modules load in the order of before (IcindekilerKitabi comes through OkuyucuTaraf)
+import { aBoyutu, ikiKitapAcik, ikiKitapKilidi, IkiKitapKabugu, kutu } from './ikiKitap';
+import { IcindekilerKitabi } from '../ui/IcindekilerKitabi';
+import type { DriveLocation } from '../drive/driveLibrary';
 
 export type { SayfaIsiBaglami } from './OkuyucuTaraf';
 
 const servis = new OkuyucuServis();
-const a = new OkuyucuTaraf(document, { ad: 'a', sonek: '', kalemTercihAnahtari: 'defter.kalem', boyut: viewSize, yanYana: () => false }, servis);
+// Without ?ikiKitap=1 exactly as before. With it, A's size is its own box while B is open (ikiKitap.ts).
+const kilit = ikiKitapKilidi();
+const a = new OkuyucuTaraf(document, { ad: 'a', sonek: '', kalemTercihAnahtari: 'defter.kalem', boyut: kilit ? aBoyutu : viewSize, yanYana: kilit ? ikiKitapAcik : () => false }, servis);
 const yonetici = new OkuyucuYonetici({ a }, servis);
 a.yonetici = yonetici;
+
+// Two books, D1-1: only with ?ikiKitap=1. Without it nothing below runs (no element, class or listener).
+function ikiKitapKur(yer: () => DriveLocation | null): void {
+  const kabuk = new IkiKitapKabugu<OkuyucuTaraf>({
+    belge: document, yonetici, yer,
+    kur: kok => {
+      const boyut = kutu(() => document.getElementById('readerB'));
+      const b = new OkuyucuTaraf(kok, { ad: 'b', sonek: 'B', kalemTercihAnahtari: 'defter.kalem.b', boyut, yanYana: () => true, kisitli: true }, servis);
+      b.yonetici = yonetici;
+      // only for the shell (readerShell); B's contents book is wired in D1-4
+      return { taraf: b, kitap: new IcindekilerKitabi(kok, { sonek: 'B', boyut }) };
+    },
+  });
+  kabuk.bagla();
+  // development only (not in the build): open / close B without the panel of D1-3
+  if (import.meta.env.DEV) {
+    const rect = (id: string) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; };
+    (window as unknown as Record<string, unknown>).__ikiKitap = {
+      // no book given: A's open book and topic. Another book than A's comes with the panel (D1-3 / D1-4).
+      ac: async (kitapId?: string, unit?: number, topic?: number): Promise<boolean> => {
+        const book = a.book;
+        if (kabuk.duzen() === null || !a.isOkuyucuOpen() || !book || (kitapId !== undefined && kitapId !== book.id)) return false;
+        if (kabuk.acik) return true;
+        const b = kabuk.goster();
+        if (!b) return false;
+        await b.openOkuyucu(book, a.folder, unit ?? a.current.unit, topic ?? a.current.topic, kabuk.gizle);
+        if (!b.isOkuyucuOpen()) { kabuk.gizle(); return false; }
+        return true;
+      },
+      kapat: () => { kabuk.gizle(); },
+      durum: () => ({ acik: kabuk.acik, duzen: kabuk.duzen(), aKutu: rect('reader'), bKutu: kabuk.acik ? rect('readerB') : null, butceAnahtarlari: servis.budget.keys }),
+    };
+  }
+}
 
 export const setKlasorAcma = a.setKlasorAcma;
 export const setDosyaCop = a.setDosyaCop;
@@ -19,7 +59,11 @@ export const okuyucuKonumu = a.okuyucuKonumu;
 export const kalemKaydiCihazaYaz = a.kalemKaydiCihazaYaz;
 export const kalemYuklemeSuruyor = a.kalemYuklemeSuruyor;
 export const okuyucuAra = a.okuyucuAra;
-export const initOkuyucu = a.initOkuyucu;
+// A thin wrapper: the same call to A; the place (yer) is kept for B (built later, with the same Drive location)
+export const initOkuyucu = (yer: () => DriveLocation | null): void => {
+  a.initOkuyucu(yer);
+  if (kilit) ikiKitapKur(yer);
+};
 export const forgetBook = a.forgetBook;
 export const openOkuyucu = a.openOkuyucu;
 export const openOkuyucuDuzenle = a.openOkuyucuDuzenle;

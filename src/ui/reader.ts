@@ -2,13 +2,15 @@ import { IcindekilerKitabi, type ReaderContext } from './IcindekilerKitabi';
 import type { Book } from '../model/types';
 import type { Resume } from '../okuma/okumaDurumu';
 import { viewSize } from './ekran';
+import { aBoyutu, ikiKitapKilidi } from '../okuma/ikiKitap';
 
 export { ST } from './IcindekilerKitabi';
 export type { ReaderContext } from './IcindekilerKitabi';
 
 // A is created during module evaluation, like the previous module-level state.
 // Listeners bind at the original initReader call in main.ts. A is never disposed.
-const reader = new IcindekilerKitabi(document, { sonek: '', boyut: viewSize });
+// D1-1: without ?ikiKitap=1 viewSize as before; with it #reader's own box while B is open (ikiKitap.ts).
+const reader = new IcindekilerKitabi(document, { sonek: '', boyut: ikiKitapKilidi() ? aBoyutu : viewSize });
 
 export function initReader(close: () => void, chapter: (unit: number, topic: number, resume?: Resume) => void, edit: () => void): void {
   reader.initReader(close, chapter, edit);
