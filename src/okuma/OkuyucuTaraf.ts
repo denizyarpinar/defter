@@ -574,13 +574,13 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     redo: () => this.undoRedo(true),
     save: () => this.uploadNow(),
     toolChanged: () => { this.pen.hideCursor(); this.showTool(); },
-  }, this.s.kalemTercihAnahtari);
+  }, this.yonetici.boyutDinle, this.s.kalemTercihAnahtari);
   this.dom.penBtn.addEventListener('click', () => this.setPen(!this.penOn), { signal: this.dinleyiciler.signal });
   // task 6.4e-2: Temiz yazı ↔ Orijinal, and its style
   this.temizDugme = new TemizDugme(this.dom, this.dom.bar, {
     degistir: () => this.temizTercihDegisti({ ...this.temizTercih, acik: !this.temizTercih.acik }),
     stil: (st: Stil) => this.temizTercihDegisti({ ...this.temizTercih, stil: st }),
-  });
+  }, this.yonetici.boyutDinle);
   // task 6.S-4: a blank page before / after the page on screen
   this.sayfaEkleBalon = new SayfaEkleBalon(this.dom, {
     bilgi: this.sayfaBalonBilgisi,
@@ -589,7 +589,7 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     geriGetir: () => { if (this.sonSilinen) void this.silineniGeriGetir(this.sonSilinen.islemId); },
     yapistir: (h, d, hepsi) => { void this.yapistirBasla(h, d, hepsi); },
     geriAl: h => { void this.yapistirGeriAlBasla(h); },
-  });
+  }, this.yonetici.boyutDinle);
   // (online → sayfaIsleriniSurdur: bound with the service's listeners above, A2)
   this.pen = new PenInput([scroller, area], {
     pageAtPoint: (x, y) => {

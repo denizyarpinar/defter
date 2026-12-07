@@ -4,7 +4,7 @@ import { toast } from '../ui/toast';
 import type { UploadStatus } from './pdfKayit';
 import type { StrokeTool } from './cizgi';
 import type { PenTool } from './kalemModu';
-import { okuyucuBoyutDinle } from '../okuma/okuyucuYonetici';
+import type { BoyutDinle } from '../okuma/okuyucuYonetici';
 
 // Pen mode (task 4.6): the tool bar (pen / highlighter, colour, width) and the remembered choice.
 // Colours from the prototype (PEN_COLORS / HL_COLORS). Widths in pt (PDF units): they grow with the zoom.
@@ -104,7 +104,7 @@ export class PenToolbar {
   private cover = document.createElement('div');
   private popKind: 'renk' | 'boy' | null = null;
 
-  constructor(private el: HTMLElement, private act: ToolbarActions, private readonly tercihAnahtari = KEY) {
+  constructor(private el: HTMLElement, private act: ToolbarActions, boyutDinle: BoyutDinle, private readonly tercihAnahtari = KEY) {
     this.prefs = loadPrefs(tercihAnahtari);
     const options = { signal: this.dinleyiciler.signal };
     const click = (e: MouseEvent) => this.clicked(e);
@@ -117,7 +117,7 @@ export class PenToolbar {
     this.cover.hidden = true;
     this.cover.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.closePopover(); }, options);
     el.after(this.cover, this.pop);
-    this.boyutuBirak = okuyucuBoyutDinle(() => this.closePopover());
+    this.boyutuBirak = boyutDinle(() => this.closePopover());
     this.render();
   }
 

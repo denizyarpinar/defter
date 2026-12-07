@@ -3,6 +3,8 @@ import { PDFDocument } from 'pdf-lib';
 import { PenToolbar } from '../kalem/kalemCubugu';
 import { OkuyucuServis, type OkuyucuServisKancalari } from './okuyucuServis';
 import { OkuyucuYonetici, type YonetilenTaraf } from './okuyucuYonetici';
+import { TemizDugme } from '../ui/temizDugme';
+import { SayfaEkleBalon } from '../ui/sayfaEkleBalon';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock('./temizYaziBagla'); });
 
@@ -95,7 +97,7 @@ it.each([undefined, 'defter.kalem.b'])('PenToolbar reads and writes its preferen
   vi.stubGlobal('document', { createElement: element });
   vi.stubGlobal('addEventListener', vi.fn());
   const bar = new PenToolbar(element() as unknown as HTMLElement,
-    { close() {}, undo() {}, redo() {}, toolChanged() {}, save() {}, elModu() {} }, key);
+    { close() {}, undo() {}, redo() {}, toolChanged() {}, save() {}, elModu() {} }, () => () => {}, key);
   expect(getItem).toHaveBeenCalledWith(key ?? 'defter.kalem');
   events.get('click')!({ target: { closest: () => ({ dataset: { renk: '#e02020' } }) } });
   expect(setItem).toHaveBeenCalledWith(key ?? 'defter.kalem', JSON.stringify(bar.prefs));
@@ -147,4 +149,93 @@ it('clean readers keep each side\'s viewport/preference/change callbacks while s
   expect(kur).toHaveBeenCalledTimes(2);
   s.tarafBirak('b');
   expect(cb?.bosalt).toHaveBeenCalledTimes(1);
+});
+
+// D1-0: the popovers' resize subscriptions belong to the manager instance
+function sahteDom() {
+  const element = () => ({ innerHTML: '', hidden: false, className: '', id: '', setAttribute() {}, after() {}, remove() {},
+    querySelectorAll: () => [], addEventListener() {} });
+  vi.stubGlobal('document', { createElement: element });
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
+  return element;
+}
+function yardimcilar(element: () => object, m: OkuyucuYonetici) {
+  const el = () => element() as unknown as HTMLButtonElement;
+  const pen = new PenToolbar(el(), { close() {}, undo() {}, redo() {}, toolChanged() {}, save() {}, elModu() {} }, m.boyutDinle);
+  const temiz = new TemizDugme({ temizGrup: el(), temiz: el(), temizStil: el(), balonIdleri: { temiz: 't', sayfaEkle: 's' } } as never,
+    el(), { degistir() {}, stil() {} }, m.boyutDinle);
+  const sayfa = new SayfaEkleBalon({ sayfaEkle: el(), balonIdleri: { temiz: 't', sayfaEkle: 's' } } as never, {
+    bilgi: async () => ({}) as never, ekle() {}, sil() {}, geriGetir() {}, yapistir() {}, geriAl() {} }, m.boyutDinle);
+  return { pen, temiz, sayfa, dispose: () => { pen.dispose(); temiz.dispose(); sayfa.dispose(); } };
+}
+
+it("D1-0 a: a second side's three popover subscriptions come and go 50 times without leaking", () => {
+  const element = sahteDom();
+  const m = new OkuyucuYonetici({ a: taraf(), b: taraf() }, { sonTarafKapandi: vi.fn() });
+  yardimcilar(element, m);
+  expect(m.boyutAboneSayisi).toBe(3);
+  for (let i = 0; i < 50; i++) {
+    const b = yardimcilar(element, m);
+    expect(m.boyutAboneSayisi).toBe(6);
+    b.dispose();
+    expect(m.boyutAboneSayisi).toBe(3);
+  }
+});
+
+it('D1-0 b: dispose clears every subscription and removes the window keydown/resize listeners', () => {
+  const element = sahteDom();
+  const win = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal('window', win);
+  const m = new OkuyucuYonetici({ a: taraf() }, { sonTarafKapandi: vi.fn() });
+  m.bagla();
+  const h = yardimcilar(element, m);
+  const f = vi.fn();
+  m.boyutDinle(f);
+  expect(m.boyutAboneSayisi).toBe(4);
+  m.dispose();
+  expect(m.boyutAboneSayisi).toBe(0);
+  expect(win.removeEventListener.mock.calls).toEqual([['keydown', m.keydown, true], ['resize', m.resize]]);
+  m.resize();
+  expect(f).not.toHaveBeenCalled();
+  h.dispose();   // a helper disposed after its manager: harmless
+  expect(m.boyutAboneSayisi).toBe(0);
+});
+
+it('D1-0 c: resize runs the focused side first, then the subscribers in registration order', () => {
+  const element = sahteDom();
+  const sira: string[] = [];
+  const a = taraf();
+  a.resize = vi.fn(() => { sira.push('taraf'); });
+  const m = new OkuyucuYonetici({ a }, { sonTarafKapandi: vi.fn() });
+  const pen = vi.spyOn(PenToolbar.prototype as unknown as { closePopover(): void }, 'closePopover').mockImplementation(() => { sira.push('kalem'); });
+  const temiz = vi.spyOn(TemizDugme.prototype, 'balonKapat').mockImplementation(() => { sira.push('temiz'); return false; });
+  const sayfa = vi.spyOn(SayfaEkleBalon.prototype, 'balonKapat').mockImplementation(() => { sira.push('sayfa'); return false; });
+  yardimcilar(element, m);
+  const ek = () => { sira.push('ek'); };
+  const birak = m.boyutDinle(ek);
+  m.resize();
+  expect(sira).toEqual(['taraf', 'kalem', 'temiz', 'sayfa', 'ek']);
+  birak(); sira.length = 0;
+  m.resize();
+  expect(sira).toEqual(['taraf', 'kalem', 'temiz', 'sayfa']);
+  pen.mockRestore(); temiz.mockRestore(); sayfa.mockRestore();
+});
+
+it('D1-0 d: two manager instances keep their subscribers apart', () => {
+  const m1 = new OkuyucuYonetici({ a: taraf() }, { sonTarafKapandi: vi.fn() });
+  const m2 = new OkuyucuYonetici({ a: taraf() }, { sonTarafKapandi: vi.fn() });
+  const f1 = vi.fn(), f2 = vi.fn();
+  m1.boyutDinle(f1);
+  const birak2 = m2.boyutDinle(f2);
+  expect([m1.boyutAboneSayisi, m2.boyutAboneSayisi]).toEqual([1, 1]);
+  m1.resize();
+  expect(f1).toHaveBeenCalledTimes(1);
+  expect(f2).not.toHaveBeenCalled();
+  m2.boyutDinle(f1);   // the same callback in the other manager
+  birak2();
+  m2.dispose();
+  expect([m1.boyutAboneSayisi, m2.boyutAboneSayisi]).toEqual([1, 0]);
+  m1.resize();
+  expect(f1).toHaveBeenCalledTimes(2);
+  expect(f2).not.toHaveBeenCalled();
 });

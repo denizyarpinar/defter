@@ -166,6 +166,7 @@ Search arrived in Phase 6. *Ara* (or `/`, `Ctrl+F`) opens one panel for the whol
 - **Google Identity Services** (OAuth 2.0 token client) for sign-in
 - **Google Drive REST API v3** via `fetch`
 - **Vercel** for static hosting
+- **Minimum browser:** Safari / iPadOS 16 (2022) or current Chrome, Edge or Firefox, because the reader's narrow layout uses CSS container queries
 
 ## Architecture
 

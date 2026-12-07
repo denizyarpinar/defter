@@ -2,7 +2,7 @@ import { t, type Anahtar } from '../dil';
 import type { Stil } from '../elYazisi/basici';
 import { dugmeMetni, kisaMetin, type Sayac } from '../elYazisi/temizGorunum';
 import type { OkuyucuDom } from '../okuma/okuyucuDom';
-import { okuyucuBoyutDinle } from '../okuma/okuyucuYonetici';
+import type { BoyutDinle } from '../okuma/okuyucuYonetici';
 
 // Task 6.4e-2: "Temiz yazı (3/8)" in the reader's tab bar, next to "El yazısını oku" (index.html #oTemizGrup).
 // One tap: clean handwriting ↔ the original (aria-pressed, like "Çözümü göster"). ≤ 1024 px only the icon and
@@ -28,7 +28,7 @@ export class TemizDugme {
   private cover = document.createElement('div');
   private stil: Stil = 'tukenmez';
 
-  constructor(dom: TemizDugmeOgeleri, after: HTMLElement, private olay: { degistir(): void; stil(s: Stil): void }) {
+  constructor(dom: TemizDugmeOgeleri, after: HTMLElement, private olay: { degistir(): void; stil(s: Stil): void }, boyutDinle: BoyutDinle) {
     const options = { signal: this.dinleyiciler.signal };
     this.grup = dom.temizGrup;
     this.btn = dom.temiz;
@@ -50,7 +50,7 @@ export class TemizDugme {
       this.balonKapat();
       this.olay.stil(b.dataset.stil as Stil);
     }, options);
-    this.boyutuBirak = okuyucuBoyutDinle(() => this.balonKapat());
+    this.boyutuBirak = boyutDinle(() => this.balonKapat());
   }
 
   dispose(): void {

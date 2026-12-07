@@ -9,7 +9,7 @@ describe('E-1 toolbar', () => {
       addEventListener: (name: string, fn: (e: unknown) => void) => events.set(name, fn) });
     vi.stubGlobal('document', { createElement: element }); vi.stubGlobal('addEventListener', vi.fn());
     const el = element(), act = { close() {}, undo() {}, redo() {}, toolChanged() {}, save() {}, elModu: vi.fn() };
-    const bar = new PenToolbar(el as unknown as HTMLElement, act);
+    const bar = new PenToolbar(el as unknown as HTMLElement, act, () => () => {});
     bar.set({ elModu, preparing: false, dirty: false, onDevice: true, canUndo: false, canRedo: false, kayit: { kilit: 'ornek', durum: { tur: 'bos' } } });
     return { el, act, click: () => events.get('click')!({ target: { closest: () => ({ dataset: { elmodu: '' } }) } }) };
   }

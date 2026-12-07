@@ -2,7 +2,7 @@ import { t, type Anahtar } from '../dil';
 import { DESENLER, type Desen, type Yon } from '../defter/bosSayfa';
 import { geriGetirMetni, isSuruyorMetni, silMetni, type SilmeHedefi, type Taraf, type YapistirHedefi } from './sayfaEkleDurumu';
 import type { OkuyucuDom } from '../okuma/okuyucuDom';
-import { okuyucuBoyutDinle } from '../okuma/okuyucuYonetici';
+import type { BoyutDinle } from '../okuma/okuyucuYonetici';
 
 // Task 6.S-4: "Sayfa ekle" (+) in the reader's material bar (index.html #oSayfaEkle) and its popover (6.H1b's o-balon,
 // as TemizDugme): Önüne / Arkasına, three patterns with a small preview (a tap starts the adding), "Bu sayfayı
@@ -65,7 +65,7 @@ export class SayfaEkleBalon {
   private yuzde: string | null = null;
   private acilis = 0;
 
-  constructor(dom: SayfaEkleOgeleri, private olay: SayfaEkleOlay) {
+  constructor(dom: SayfaEkleOgeleri, private olay: SayfaEkleOlay, boyutDinle: BoyutDinle) {
     const options = { signal: this.dinleyiciler.signal };
     this.btn = dom.sayfaEkle;
     this.pop.className = 'o-balon o-sekle-balon';
@@ -95,7 +95,7 @@ export class SayfaEkleBalon {
       }
       if (b.dataset.geriGetir !== undefined) { this.balonKapat(); this.olay.geriGetir(); }
     }, options);
-    this.boyutuBirak = okuyucuBoyutDinle(() => this.balonKapat());
+    this.boyutuBirak = boyutDinle(() => this.balonKapat());
   }
 
   // gorunur: the button at all; yuzde: a job going ("%42", "…"), null: none
