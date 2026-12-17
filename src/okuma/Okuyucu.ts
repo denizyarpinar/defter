@@ -6,6 +6,8 @@ import { OkuyucuYonetici } from './okuyucuYonetici';
 import { aBoyutu, ikiKitapAcik, ikiKitapKilidi, IkiKitapKabugu, kutu } from './ikiKitap';
 import { IcindekilerKitabi } from '../ui/IcindekilerKitabi';
 import type { DriveLocation } from '../drive/driveLibrary';
+import type { RoomScene } from '../scene';
+import type { MiniKitaplikCore, SelectionSource } from '../ui/miniKitaplik';
 
 export type { SayfaIsiBaglami } from './OkuyucuTaraf';
 
@@ -17,6 +19,14 @@ const yonetici = new OkuyucuYonetici({ a }, servis);
 a.yonetici = yonetici;
 
 // Two books, D1-1: only with ?ikiKitap=1. Without it nothing below runs (no element, class or listener).
+let panel: MiniKitaplikCore | null = null;
+let bindPanel: ((scene: Pick<RoomScene, 'kitaplikGoruntusu' | 'kitaplikDegisti'>, bookTitle: (id: string) => string) => Promise<void>) | undefined;
+export function ikiKitapSahneBagla(scene: Pick<RoomScene, 'kitaplikGoruntusu' | 'kitaplikDegisti'>, bookTitle: (id: string) => string): void {
+  if (!kilit) return;
+  void bindPanel?.(scene, bookTitle);
+}
+export function ikiKitapPaneliKapat(): void { if (kilit) panel?.close(); }
+
 function ikiKitapKur(yer: () => DriveLocation | null): void {
   const kabuk = new IkiKitapKabugu<OkuyucuTaraf>({
     belge: document, yonetici, yer,
@@ -29,12 +39,23 @@ function ikiKitapKur(yer: () => DriveLocation | null): void {
     },
   });
   kabuk.bagla();
+  let lastSelection: { id: string; kaynak: SelectionSource } | null = null;
+  bindPanel = async (scene, bookTitle) => {
+    const { miniKitaplik } = await import('../ui/miniKitaplik');
+    if (panel) return;
+    panel = miniKitaplik({ belge: document, duzen: kabuk.duzen, boyutDinle: yonetici.boyutDinle,
+      butce: servis.budget, sahne: scene, kitapAdi: bookTitle, dugme: () => document.getElementById('oYanina'),
+      onSec: (id, kaynak) => { lastSelection = { id, kaynak }; },
+    });
+    document.getElementById('oYanina')?.addEventListener('click', () => { if (!kabuk.acik && a.isOkuyucuOpen()) panel?.toggle(); });
+  };
   // development only (not in the build): open / close B without the panel of D1-3
   if (import.meta.env.DEV) {
     const rect = (id: string) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; };
     (window as unknown as Record<string, unknown>).__ikiKitap = {
       // no book given: A's open book and topic. Another book than A's comes with the panel (D1-3 / D1-4).
       ac: async (kitapId?: string, unit?: number, topic?: number): Promise<boolean> => {
+        ikiKitapPaneliKapat();
         const book = a.book;
         if (kabuk.duzen() === null || !a.isOkuyucuOpen() || !book || (kitapId !== undefined && kitapId !== book.id)) return false;
         if (kabuk.acik) return true;
@@ -45,7 +66,8 @@ function ikiKitapKur(yer: () => DriveLocation | null): void {
         return true;
       },
       kapat: () => { kabuk.gizle(); },
-      durum: () => ({ acik: kabuk.acik, duzen: kabuk.duzen(), aKutu: rect('reader'), bKutu: kabuk.acik ? rect('readerB') : null, butceAnahtarlari: servis.budget.keys }),
+      durum: () => ({ acik: kabuk.acik, duzen: kabuk.duzen(), aKutu: rect('reader'), bKutu: kabuk.acik ? rect('readerB') : null, butceAnahtarlari: servis.budget.keys,
+        panel: { ...panel?.status(), sonSecim: lastSelection } }),
     };
   }
 }

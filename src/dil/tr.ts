@@ -994,4 +994,14 @@ export const tr = {
   // D1-1: two books side by side (only with ?ikiKitap=1)
   'iki.yanina': 'Yanına kitap aç',
   'iki.yaninaIpucu': 'Yanına ikinci bir kitap aç',
+  'iki.kitaplik': 'Kitaplık',
+  'iki.panelEtiket': 'Yanına açılacak kitabı seç',
+  'iki.tumRaflar': 'Tüm raflar',
+  'iki.rafaGec': '{ad} rafına geç',
+  'iki.ustteRafYok': 'Üstte raf yok',
+  'iki.alttaRafYok': 'Altta raf yok',
+  'iki.rafBuyut': '{ad} rafını büyüt',
+  'iki.yeniSayi': 'Yeni gelenler ({n})',
+  'iki.yeniBos': 'Yeni gelen kitap yok.',
+  'iki.cekimHata': 'Kitaplık resmi çizilemedi. Paneli kapatıp yeniden açın.',
 } as const;

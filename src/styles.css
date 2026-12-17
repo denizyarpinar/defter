@@ -1188,6 +1188,46 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 .usage-table td { position: relative }
 .usage-table td > span:first-child { position: relative; z-index: 1 }
 .usage-bar { position: absolute; bottom: 2px; left: 0; height: 4px; background: var(--accent); border-radius: 2px }
+
+/* D1-3: the mini-library overlays B's future half; reader A keeps its full-size canvases. */
+#ikPanel.ik-panel { position: fixed; z-index: 45; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--stageB); color: var(--chromeFg); font: 14px var(--ui); overflow: hidden }
+#ikPanel.ik-yan { left: 50%; right: 0; top: 0; bottom: 0 }
+#ikPanel.ik-ust { top: 50%; bottom: 0; left: 0; right: 0 }
+#ikPanel::before { content: ''; position: absolute; z-index: 3; pointer-events: none }
+#ikPanel.ik-yan::before { top: 0; bottom: 0; left: 0; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#ikPanel.ik-ust::before { left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+.ik-panel-top { flex: 0 0 60px; display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box; background: var(--chrome); min-width: 0 }
+.ik-panel-top h2 { flex: 1; min-width: 0; margin: 0; font: 600 18px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ik-panel-top .rb { flex: none; min-width: 44px; min-height: 44px; border: 1px solid var(--chromeLine); background: var(--chrome); border-radius: 10px; padding: 7px 11px;
+  font: 500 13px var(--ui); color: inherit; white-space: nowrap }
+.ik-panel-top .ik-close { padding: 0; font-size: 24px }
+.ik-panel-image { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden }
+.ik-panel-image.ik-panel-scroll { overflow-x: auto; overflow-y: hidden; touch-action: pan-x; overscroll-behavior-x: contain }
+.ik-panel-plane { position: relative; transform-origin: 0 0 }
+.ik-panel-plane canvas { display: block }
+.ik-bant { position: absolute; overflow: hidden; border-radius: 10px }
+.ik-bant canvas { position: absolute }
+#ikPanel.ik-gecis .ik-panel-image { pointer-events: none }
+.ik-ortu { position: absolute; pointer-events: none; opacity: 0; box-shadow: 0 0 0 4000px var(--stageB) }
+.ik-ortu.ik-ortu-tam { inset: 0; box-shadow: none; background: var(--stageB) }
+/* ↑/↓ neighbour shelves: one group, filled accent buttons (white on --accent 4.96:1), bold SVG arrow never cut;
+   without a neighbour: in place, passive, arrow only. Overflow order: h2 first, then the neighbour names. */
+.ik-panel-top .ik-komsular { flex: 0 1 auto; display: flex; gap: 6px; min-width: 0 }
+.ik-panel-top .ik-komsu { flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; max-width: 148px;
+  overflow: hidden; padding: 0 12px 0 10px; border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); cursor: pointer }
+.ik-panel-top .ik-ok { flex: none; display: block; width: 20px; height: 20px }
+.ik-panel-top .ik-komsu-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ik-panel-top .ik-komsu:disabled { flex: none; width: 44px; padding: 0; opacity: .35; box-shadow: none; cursor: default }
+.ik-panel-hits { position: absolute; inset: 0 }
+.ik-panel-hits button { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; touch-action: manipulation }
+.ik-panel-hits button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.ik-panel-list { position: absolute; inset: 0; overflow-y: auto; padding: 12px; background: var(--paper); color: var(--ink); touch-action: pan-y }
+.ik-panel-row { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--chromeLine); background: transparent;
+  color: inherit; text-align: left; font: 500 15px/1.4 var(--ui); overflow-wrap: anywhere }
+.ik-panel-message { position: absolute; inset: 0; margin: 0; padding: 24px; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--ui) }
+@media (prefers-reduced-motion: reduce) { .ik-panel-plane, .ik-ortu { transition: none !important } }
 @media (max-width: 540px) { .usage-totals { grid-template-columns: 1fr } }
 
 @media (max-width: 600px) {

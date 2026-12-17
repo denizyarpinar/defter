@@ -965,4 +965,14 @@ export const en: Sozluk = {
   // D1-1: two books side by side (only with ?ikiKitap=1)
   'iki.yanina': 'Open alongside',
   'iki.yaninaIpucu': 'Open a second book alongside',
+  'iki.kitaplik': 'Library',
+  'iki.panelEtiket': 'Choose a book to open alongside',
+  'iki.tumRaflar': 'All shelves',
+  'iki.rafaGec': 'Go to shelf {ad}',
+  'iki.ustteRafYok': 'No shelf above',
+  'iki.alttaRafYok': 'No shelf below',
+  'iki.rafBuyut': 'Enlarge shelf {ad}',
+  'iki.yeniSayi': 'New arrivals ({n})',
+  'iki.yeniBos': 'No new books.',
+  'iki.cekimHata': 'The library image could not be drawn. Close the panel and open it again.',
 };

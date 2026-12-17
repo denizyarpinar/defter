@@ -4,6 +4,20 @@ import { canvasSize } from './sanalListe';
 import { detailRect } from './yakinlastirma';
 
 const MP = 1_000_000;
+
+it('D1-3: library pixels count but A/B visibility and memory eviction leave the visible frame alone', () => {
+  const budget = new CanvasBudget({ perCanvas: 8 * MP, total: 4 * MP });
+  let freed = 0;
+  budget.set('kitaplik', { page: -1, kind: 'ana', px: 2 * MP, visible: true, taraf: 'kitaplik' }, () => { freed++; budget.delete('kitaplik'); });
+  budget.set('a:ana0', { page: 0, kind: 'ana', px: MP, visible: false, taraf: 'a' }, () => budget.delete('a:ana0'));
+  budget.markVisible('a', () => false); budget.markVisible('b', () => false);
+  expect(budget.entries().find(([key]) => key === 'kitaplik')![1].visible).toBe(true);
+  expect(budget.used).toBe(3 * MP);
+  expect(toFree(budget.entries(), 10 * MP, 0, 'b')).toEqual(['a:ana0']);
+  budget.makeRoom(10 * MP, 0, 'a');
+  expect(budget.keys).toEqual(['kitaplik']); expect(freed).toBe(0); expect(budget.used).toBe(2 * MP);
+  budget.delete('kitaplik'); expect(budget.used).toBe(0);
+});
 const e = (page: number, kind: CanvasEntry['kind'], mp: number, visible: boolean): CanvasEntry => ({ page, kind, px: mp * MP, visible });
 
 describe('deviceLimits', () => {

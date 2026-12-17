@@ -204,7 +204,7 @@ sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
   keydown = (e: KeyboardEvent): void => {
     // task 5.8a / 5.10e: the panel has the keys; task 6.K6b: so has the trash dialog (Esc closes only it)
     // task 6.4e-3: so has the handwriting panel's correction box
-    if (!this.open || document.getElementById('fotoPanel') || document.getElementById('dosyaPanel') || document.getElementById('copOnay') || document.getElementById('ocrDuzelt')) return;
+    if (!this.open || document.getElementById('fotoPanel') || document.getElementById('dosyaPanel') || document.getElementById('copOnay') || document.getElementById('ocrDuzelt') || document.getElementById('ikPanel')) return;
     // task 6.3c: Ctrl/Cmd+F opens our search box (not the browser's)
     // D1-1: B (kisitli) has no search in slice 1: the key does nothing there (the browser's box stays shut too)
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (!this.s.kisitli && !this.konusuz && !this.bosDurum) this.arama.ac(); return; }

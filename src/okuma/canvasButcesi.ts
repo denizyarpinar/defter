@@ -21,7 +21,8 @@ export type CanvasKind = 'ana' | 'detay';   // the page itself / the sharp zoome
 
 // Two books side by side (D1-1): every entry belongs to a side; keys carry it too ("a:ana3", "b:ana3").
 // No side = 'a' (the single reader of before).
-export type CanvasSide = 'a' | 'b';
+// The visible mini-library frame has its own share; A/B visibility updates must leave it alone.
+export type CanvasSide = 'a' | 'b' | 'kitaplik';
 
 export interface CanvasEntry { page: number; kind: CanvasKind; px: number; visible: boolean; taraf?: CanvasSide }
 

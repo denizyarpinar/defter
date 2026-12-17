@@ -32,7 +32,9 @@ import { driveDosyaCopApi } from './drive/dosyaCop';
 import { icindekilerBaglamiKur, type IcindekilerBaglantisi } from './ui/icindekilerBaglami';
 import { copAkisiKur } from './ui/copAkisi';
 import { DriveSaver } from './drive/save';
-import { daysSinceOpened, shelfOf } from './model/library';
+import { addShelf, daysSinceOpened, deleteShelf, moveBook, newArrivals, shelfOf } from './model/library';
+import { ikiKitapKilidi } from './okuma/ikiKitap';
+import { ikiKitapPaneliKapat, ikiKitapSahneBagla } from './okuma/Okuyucu';
 import { loadLocalLibrary, type LoadedLibrary } from './model/localSource';
 import { parseBook, parseLibrary } from './model/parse';
 import type { Book, ModeKey } from './model/types';
@@ -818,6 +820,7 @@ if (import.meta.env.DEV || OLCUM) (window as { defterDilSec?: (d: Dil) => void }
 
 // The full-screen reader closed: back to the desk (its contents page) or, opened from the search, the library
 function okuyucuClosed(): void {
+  ikiKitapPaneliKapat();
   readerShell(false);
   scene?.setPaused(isReaderOpen());
   void reading?.flush();
@@ -941,6 +944,23 @@ async function boot(): Promise<void> {
     onToast: toast
   });
   scene.setLocked(gorunum(durum).kilitli);
+  ikiKitapSahneBagla(scene, id => d.books.get(id)?.baslik ?? id);
+  if (import.meta.env.DEV && ikiKitapKilidi()) {
+    const refresh = () => scene?.shelvesChanged();
+    (window as unknown as Record<string, unknown>).__ikiKitapDeney = {
+      rafa: (id = newArrivals(d.library, d.books)[0], shelf = 0) => {
+        if (!d.books.has(id) || !d.library.raflar[shelf]) return;
+        moveBook(d.library, d.books, id, shelf, d.library.raflar[shelf].kitaplar.length); refresh(); return id;
+      },
+      raftan: (id: string) => {
+        for (const shelf of d.library.raflar) shelf.kitaplar = shelf.kitaplar.filter(book => book !== id);
+        refresh();
+      },
+      rafEkle: () => { if (addShelf(d.library)) refresh(); },
+      rafSil: (index: number) => { if (Number.isInteger(index) && index >= 0 && index < d.library.raflar.length && deleteShelf(d.library, index)) refresh(); },
+      aksam: (on: boolean) => scene?.setNight(on, true),
+    };
+  }
 
   // dev only: ?export=oda downloads the room for Blender (Faz 2)
   if (import.meta.env.DEV && new URLSearchParams(location.search).get('export') === 'oda') {
