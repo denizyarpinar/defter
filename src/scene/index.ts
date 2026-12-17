@@ -1,4 +1,5 @@
 import { t } from '../dil';
+import { ikiKitapKilidi } from '../okuma/ikiKitap';
 import { Raycaster, Vector2, type Scene } from 'three';
 import type { Room } from '../model/types';
 import { CameraRig, type View } from './camera';
@@ -9,11 +10,14 @@ import { loadBakedRoom, type BakedRoom } from './bakedRoom';
 import { applyRoom, makeMaterials, setEnvMap } from './materials';
 import { buildRoom, setClock, type RoomRefs } from './room';
 import { createStage, resizeStage, startLoop } from './renderer';
+import { KitaplikCekici, type CekimSecimi, type KitaplikGoruntusu, type RafOdak } from './kitaplikGoruntusu';
 
 export type { View } from './camera';
 export type { LibraryData } from './library3d';
 
 export interface RoomScene {
+  kitaplikGoruntusu(boyut: { w: number; h: number }, odak?: RafOdak, sec?: CekimSecimi): KitaplikGoruntusu;
+  kitaplikDegisti(f: () => void): () => void;
   readonly view: View;
   readonly night: boolean;          // evening light is on (or fading in)
   setView(v: View): void;
@@ -176,14 +180,17 @@ export async function createRoomScene(host: HTMLElement, opts: RoomSceneOptions)
   opts.onViewChange('room');
   startLoop(stage);
 
-  return {
+  let capture: KitaplikCekici | undefined;
+  const room: RoomScene = {
+    kitaplikGoruntusu: (size, focus, options) => (capture ??= new KitaplikCekici(stage, lib3d, opts.data)).cek(size, focus, options),
+    kitaplikDegisti: f => lib3d.kitaplikDegisti(f),
     get view() { return rig.view; },
     get night() { return night; },
     setView: v => setView(v),
-    setNight: (n, instant = false) => { night = n; setLighting(lights, renderer, refs, n, instant, transitionMs); },
+    setNight: (n, instant = false) => { night = n; setLighting(lights, renderer, refs, n, instant, transitionMs); lib3d.degisti(); },
     updateClock: () => { setClock(refs, new Date()); requestRender(); },
     resize: () => { resizeStage(stage); rig.setView(rig.view, true); },
-    applyRoom: room => { applyRoom(room); baked?.applyRoom(room); requestRender(); },
+    applyRoom: room => { applyRoom(room); baked?.applyRoom(room); requestRender(); lib3d.degisti(); },
     shelvesChanged: () => { lib3d.rebuildAll(); if (rig.view === 'shelf') rig.setView('shelf', true); },
     refreshBook: id => lib3d.refreshBook(id),
     closeBook: () => {
@@ -221,6 +228,24 @@ export async function createRoomScene(host: HTMLElement, opts: RoomSceneOptions)
       lib3d.buildCase();
       lib3d.buildBooks();
       if (rig.view !== 'room') setView('shelf', true);
+      lib3d.degisti();
     }
   };
+  if (import.meta.env.DEV && ikiKitapKilidi()) {
+    let olaySayisi = 0;
+    lib3d.kitaplikDegisti(() => { olaySayisi++; });
+    const hook = {
+      cek: (w: number, h: number, odak?: RafOdak, yedek?: boolean) => {
+        const { tuval, kamera, birak: _release, ...result } = room.kitaplikGoruntusu({ w, h }, odak, { yedek });
+        return { ...result, png: tuval.toDataURL('image/png'), cihaz: { w: tuval.width, h: tuval.height },
+          kamera: { pos: kamera.position.toArray(), quat: kamera.quaternion.toArray(), fov: kamera.fov, aspect: kamera.aspect } };
+      },
+      birak: () => capture?.birak(),
+      gorunum: (v: View) => setView(v, true),
+      kitapAc: (id: string) => room.openBook(id),
+      durum: () => ({ dirty: frame.dirty, paused: frame.paused, tuvalMp: capture?.tuvalMp ?? 0, olaySayisi })
+    };
+    (window as Window & { __ikiKitapSahne?: typeof hook }).__ikiKitapSahne = hook;
+  }
+  return room;
 }

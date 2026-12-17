@@ -6,6 +6,7 @@ import { BOOK_DEPTH, bookDims, makeBook } from './books';
 import { requestRender } from './frame';
 import { disposeGroup } from './materials';
 import { tween } from './tween';
+import type { KitapPozu } from './sirtAlanlari';
 import { BASE, BD, BW, BX, DESK_SPOT, P, PILE_X, PILE_Y, U } from './units';
 
 export interface LibraryData {
@@ -43,6 +44,25 @@ function jitter(id: string, salt: number): number {
 }
 
 export class Library3D {
+  private readonly changeListeners = new Set<() => void>();
+
+  kitaplikDegisti(f: () => void): () => void {
+    this.changeListeners.add(f);
+    return () => { this.changeListeners.delete(f); };
+  }
+
+  get aboneSayisi(): number { return this.changeListeners.size; }
+
+  // No event object, pose copy or callback is created if nobody is listening.
+  degisti(): void { for (const f of this.changeListeners) f(); }
+
+  evPozlari(): KitapPozu[] {
+    return [...this.home].map(([id, home]) => {
+      const { t, h, d } = bookDims(this.data.books.get(id)!);
+      return { id, raf: home.shelf, pos: home.pos.toArray(), quat: home.quat.toArray(),
+        boyut: [t * home.s * U, h * home.s * U, d * home.s * U] };
+    });
+  }
   caseGroup: Group | null = null;
   readonly groups = new Map<string, Group>();
   private home = new Map<string, Home>();
@@ -77,6 +97,7 @@ export class Library3D {
     this.away.clear();
     for (const id of this.data.books.keys()) if (!this.groups.has(id)) this.addBook(id);
     this.layout(true);
+    this.degisti();
   }
 
   private addBook(id: string): Group {
@@ -94,12 +115,14 @@ export class Library3D {
     const g = this.addBook(id);
     g.position.copy(p); g.quaternion.copy(q); g.scale.setScalar(s);
     requestRender();
+    this.degisti();
   }
 
   // Shelf names / count changed.
   rebuildAll(): void {
     this.buildCase();
     this.layout(true);
+    this.degisti();
   }
 
   // ---- layout ----
@@ -137,6 +160,7 @@ export class Library3D {
     const key = decorate(lib.raflar.map(s => s.ad), i => shelfBooks(lib, books, i).length === 0).map(s => s.decor ?? '-').join();
     if (key !== this.decorKey) this.buildCase();
     requestRender();
+    this.degisti();
   }
 
   // ---- picking ----

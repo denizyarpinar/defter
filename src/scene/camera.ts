@@ -15,8 +15,8 @@ export interface Framing {
 }
 
 // Camera position for each view; fits the target area to the current screen size.
-export function viewParams(camera: PerspectiveCamera, v: View, fr: Framing): ViewTarget {
-  const { w, h } = viewSize();
+export function viewParams(camera: PerspectiveCamera, v: View, fr: Framing, boyut?: { w: number; h: number }): ViewTarget {
+  const { w, h } = boyut ?? viewSize();
   const aspect = w / h, vf = camera.fov * Math.PI / 180;
   const hf = 2 * Math.atan(Math.tan(vf / 2) * aspect);
   const useV = (h - 130) / h;
