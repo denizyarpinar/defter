@@ -71,6 +71,20 @@ export class IcindekilerKitabi {
     return this.$('#reader').querySelector<T>(selector)!;
   }
   private book: Book | null = null;
+  private okuyucuAcik = (): boolean => this.s.sonek === 'B' ? !this.$('#okuyucu').hidden : isOkuyucuOpen();
+  keydown = (e: KeyboardEvent): void => {
+    if (!this.book || this.okuyucuAcik()) return;
+    if (e.key === 'Escape') { e.stopPropagation(); this.onClose(); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault(); this.flipTo(this.idx + (e.key === 'ArrowRight' ? 1 : -1) * this.pageStep());
+    }
+  };
+
+  hideContents(): void {
+    ++this.layoutTicket; cancelAnimationFrame(this.layoutFrame); this.stopMotion();
+    this.book = null; this.opening = false; this.swipe = null;
+    this.$('#spread').replaceChildren();
+  }
 
   private ctx: ReaderContext = { shelfName: null, daysSinceOpened: null, owner: null };
 
@@ -127,10 +141,10 @@ export class IcindekilerKitabi {
     this.onClose = close;
     this.onChapter = chapter;
     this.onEdit = edit;
-    this.listen(this.$('#rClose'), 'click', this.closeReader);
+    this.listen(this.$('#rClose'), 'click', this.s.sonek === 'B' ? this.onClose : this.closeReader);
     this.listen(this.$('#prev'), 'click', () => this.flipTo(this.idx - this.pageStep()));
     this.listen(this.$('#next'), 'click', () => this.flipTo(this.idx + this.pageStep()));
-    this.listen<KeyboardEvent>(window, 'keydown', e => {
+    if (this.s.sonek !== 'B') this.listen<KeyboardEvent>(window, 'keydown', e => {
       if (!this.book || isOkuyucuOpen()) return;   // the full-screen reader is on top
       if (e.key === 'Escape') this.closeReader();
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -149,7 +163,7 @@ export class IcindekilerKitabi {
     // Swipe left/right to turn the page (as in the prototype).
     this.listen<PointerEvent>(this.$('#spreadWrap'), 'pointerdown', e => { this.swipe = { x: e.clientX, y: e.clientY }; });
     this.listen<PointerEvent>(window, 'pointerup', e => {
-      if (!this.swipe || !this.book || isOkuyucuOpen()) { this.swipe = null; return; }
+      if (!this.swipe || !this.book || this.okuyucuAcik()) { this.swipe = null; return; }
       const dx = e.clientX - this.swipe.x, dy = e.clientY - this.swipe.y;
       this.swipe = null;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) this.flipTo(this.idx + (dx < 0 ? 1 : -1) * this.pageStep());
@@ -319,7 +333,7 @@ export class IcindekilerKitabi {
   private contentsHtml(parts: ContentsPage, continuation: boolean): string {
     const b = this.book!;
     const resume = resumeOf(b);
-    const duzenle = icindekilerDugmesi(b).goster
+    const duzenle = this.s.sonek !== 'B' && icindekilerDugmesi(b).goster
       ? `<button type="button" class="tocedit" data-duzenle><span aria-hidden="true">✎</span> ${t('masa.icindekileriDuzenle')}</button>` : '';
     let html = continuation
       ? `<div class="tochead continued"><h2>${t('masa.icindekilerDevam')}</h2></div>`
@@ -376,7 +390,7 @@ export class IcindekilerKitabi {
       const t = e.target as HTMLElement;
       const ch = t.closest<HTMLElement>('[data-t]');
       if (t.closest('[data-duzenle]')) this.onEdit();
-      else if (ch && t.closest('[data-st]')) {
+      else if (ch && this.s.sonek !== 'B' && t.closest('[data-st]')) {
         cycleStatus(b, Number(ch.dataset.u), Number(ch.dataset.t));
         this.requestLayout(); // the new label may wrap and change its row height
       } else if (ch) this.onChapter(Number(ch.dataset.u), Number(ch.dataset.t));
@@ -387,7 +401,8 @@ export class IcindekilerKitabi {
 
   openReader(b: Book, c: ReaderContext): void {
     this.stopMotion();
-    this.book = b; this.ctx = c; this.idx = 0; this.anchor = null; this.opening = true; this.busy = true;
+    this.book = b; this.ctx = c; this.idx = this.s.sonek === 'B' ? 1 : 0; this.anchor = null;
+    this.opening = this.s.sonek !== 'B'; this.busy = this.opening;
     this.contents = [[]];
     const reader = this.$('#reader');
     reader.classList.remove('kabuk');
@@ -428,7 +443,7 @@ export class IcindekilerKitabi {
   }
 
   private flipTo(target: number): void {
-    if (!this.book || this.busy || isOkuyucuOpen()) return;
+    if (!this.book || this.busy || this.okuyucuAcik()) return;
     target = this.spreadStart(Math.max(0, Math.min(target, this.pageCount() - 1)));
     if (target === this.idx) return;
     this.busy = true;

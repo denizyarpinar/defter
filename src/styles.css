@@ -772,10 +772,38 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 #app.ik-yan #readerB { left: 50%; right: 0 }
 #app.ik-ust :is(#reader, #readerB) { bottom: 50% }
 #app.ik-ust #readerB { top: 50%; bottom: 0 }
+/* D1-4: swap only positions; canvas nodes and sizes stay unchanged. */
+#readerB { transition: none } /* B opens only through the 300 ms animation below; reduced motion is instant. */
+#app.ik-yan.ik-takas :is(#reader, #readerB):not(#readerB) { left: 50%; right: 0 }
+#app.ik-yan.ik-takas #readerB { left: 0; right: 50% }
+#app.ik-ust.ik-takas :is(#reader, #readerB):not(#readerB) { top: 50%; bottom: 0 }
+#app.ik-ust.ik-takas #readerB { top: 0; bottom: 50% }
+#readerB .o-yer, #readerB .ik-bkapat, #readerB #oCloseB { position: relative; flex: none; box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center }
+#readerB .o-yer svg { width: 22px; height: 22px }
+#readerB .ik-bkapat { font-size: 24px }
+#app:is(.ik-yan, .ik-ust) :is(#reader, #readerB):not(#readerB) .o-top > .o-close { width: auto; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 10px; font-size: 14px; white-space: nowrap }
+#readerB .r-title { min-width: 0; overflow: hidden }
+#readerB .r-title b, #readerB .r-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#app.ik-acilis :is(#reader, #readerB) { pointer-events: none; animation-duration: .3s; animation-timing-function: ease-out; animation-fill-mode: both; transform-origin: top left }
+#app.ik-acilis.ik-yan :is(#reader, #readerB):not(#readerB) { animation-name: ik-a-yan }
+#app.ik-acilis.ik-ust :is(#reader, #readerB):not(#readerB) { animation-name: ik-a-ust }
+#app.ik-acilis #readerB { animation-name: ik-b-ac }
+@keyframes ik-a-yan { from { transform: scaleX(2) } to { transform: scaleX(1) } }
+@keyframes ik-a-ust { from { transform: scaleY(2) } to { transform: scaleY(1) } }
+@keyframes ik-b-ac { from { opacity: 0; transform: translateX(24px) } to { opacity: 1; transform: translateX(0) } }
+@media (prefers-reduced-motion: reduce) { #app.ik-acilis :is(#reader, #readerB) { animation-duration: 0s } }
 /* the thin line on B's inner edge (mockup .ik-cizgi, Klasik colours), over B's own padding, under no button */
 #app:is(.ik-yan, .ik-ust) #readerB::before { content: ''; position: absolute; z-index: 30; pointer-events: none }
 #app.ik-yan #readerB::before { top: 0; bottom: 0; left: 0; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
 #app.ik-ust #readerB::before { left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-yan.ik-takas #readerB::before { left: auto; right: 0 }
+#app.ik-ust.ik-takas #readerB::before { top: auto; bottom: 0 }
+/* D1-4 drawer: the contents drawer (.o-toc) waits at translateX(-105%) of its own side's left edge. Alone that is
+   off screen; split, it is the other half (B right: over A; after ⇄ A right: over B), and it slid across it while
+   opening / closing. Each half clips its own content (clip: no scroll box; hidden only for an older Safari), and the
+   drawer's width follows the half (85cqw, the half is the okuyucu container), not the window. Alone: no class, no change. */
+#app:is(.ik-yan, .ik-ust) :is(#reader, #readerB) { overflow: hidden; overflow: clip }
+#app:is(.ik-yan, .ik-ust) .o-toc { width: min(340px, 85cqw) }
 .o-tools { flex: none; box-sizing: border-box; height: 58px; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 0 12px; overflow: hidden; color: #f5ecdf;
   background: rgba(0, 0, 0, .24); border-bottom: 1px solid rgba(255, 255, 255, .08); touch-action: manipulation }
 .o-tools[hidden] { display: none }

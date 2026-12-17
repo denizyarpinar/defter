@@ -944,7 +944,13 @@ async function boot(): Promise<void> {
     onToast: toast
   });
   scene.setLocked(gorunum(durum).kilitli);
-  ikiKitapSahneBagla(scene, id => d.books.get(id)?.baslik ?? id);
+  ikiKitapSahneBagla(scene, id => d.books.get(id)?.baslik ?? id, id => {
+    const book = data?.books.get(id), folder = book && (bookFolder(book) ?? (!driveLoc ? sampleBookFolder(book.id) : undefined));
+    if (!book || !folder || !data) return null;
+    const shelf = shelfOf(data.library, id);
+    return { book, folder, context: { shelfName: shelf >= 0 ? data.library.raflar[shelf].ad : null,
+      daysSinceOpened: daysSinceOpened(book), owner: saver ? ownerName : null } };
+  });
   if (import.meta.env.DEV && ikiKitapKilidi()) {
     const refresh = () => scene?.shelvesChanged();
     (window as unknown as Record<string, unknown>).__ikiKitapDeney = {

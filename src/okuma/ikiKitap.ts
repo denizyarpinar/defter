@@ -1,5 +1,6 @@
 import type { DriveLocation } from '../drive/driveLibrary';
 import { htmlDoldur } from '../dil/html';
+import { t } from '../dil';
 import { viewSize } from '../ui/ekran';
 import type { YonetilenTaraf } from './okuyucuYonetici';
 import type { ZoomController } from './zoomKontrol';
@@ -77,14 +78,16 @@ export interface KabukSecenek<T extends KabukTarafi> {
   yonetici: KabukYoneticisi;
   yer: () => DriveLocation | null;
   // B and its contents book on the cloned #readerB (built once)
-  kur(kok: HTMLElement): { taraf: T; kitap: { readerShell(on: boolean): void } };
+  kur(kok: HTMLElement): { taraf: T; kitap: { readerShell(on: boolean): void; hideContents?(): void } };
   olcu?: () => Olcu;
 }
 
 export class IkiKitapKabugu<T extends KabukTarafi> {
   b: T | null = null;
   kok: HTMLElement | null = null;
-  private kitap: { readerShell(on: boolean): void } | null = null;
+  private kitap: { readerShell(on: boolean): void; hideContents?(): void } | null = null;
+  private transitionTimer: ReturnType<typeof setTimeout> | undefined;
+  get gecis(): boolean { return this.app?.classList.contains('ik-acilis') ?? false; }
   private birak: (() => void) | null = null;
 
   constructor(private readonly s: KabukSecenek<T>) {}
@@ -113,6 +116,11 @@ export class IkiKitapKabugu<T extends KabukTarafi> {
   dugmeyiYenile = (): void => {
     const d = this.dugme;
     if (d) d.hidden = this.duzen() === null || bAcik;
+    const close = this.s.belge.getElementById('oClose');
+    if (close) {
+      close.textContent = bAcik ? t('iki.kapat') : '×';
+      close.setAttribute('aria-label', t(bAcik ? 'iki.hepsiniKapat' : 'okuyucu.kapat'));
+    }
   };
 
   // The window changed while B is open: B stays open (also on a phone width), only the layout follows.
@@ -152,7 +160,7 @@ export class IkiKitapKabugu<T extends KabukTarafi> {
   }
 
   // Shows B's half (B's reader is opened by the caller). null: no room for two books.
-  goster(): T | null {
+  goster(animate = false): T | null {
     const d = this.duzen();
     if (d === null) return null;
     const b = this.hazirla();
@@ -163,14 +171,24 @@ export class IkiKitapKabugu<T extends KabukTarafi> {
     this.kitap!.readerShell(true);
     this.dugmeyiYenile();
     this.s.yonetici.yerlesimDegisti();
+    if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.app?.classList.add('ik-acilis');
+      this.transitionTimer = setTimeout(() => this.app?.classList.remove('ik-acilis'), 300);
+    }
+    this.s.yonetici.odakla('b');
     return b;
   }
+
+  takas = (): void => { if (bAcik && !this.gecis) this.app?.classList.toggle('ik-takas'); };
 
   // B's reader closes (its × too: the reader's onClosed comes here), the half hides, A gets the whole screen.
   gizle = (): void => {
     if (!bAcik) return;
     bAcik = false;
+    clearTimeout(this.transitionTimer);
+    this.app?.classList.remove('ik-acilis', 'ik-takas');
     this.b?.closeOkuyucu();
+    this.kitap?.hideContents?.();
     // at once, not readerShell(false)'s 320 ms timer: a quick reopen must not be hidden by it
     if (this.kok) { this.kok.classList.remove('show', 'kabuk'); this.kok.hidden = true; }
     this.sinif(null);

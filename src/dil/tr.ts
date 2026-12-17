@@ -992,6 +992,10 @@ export const tr = {
   'duyuru.gosterme': "Bir daha gösterme",
   'duyuru.don': "Çalışmaya dön",
   // D1-1: two books side by side (only with ?ikiKitap=1)
+  'iki.taraflariDegistir': 'Tarafları değiştir',
+  'iki.bKapat': 'İkinci kitabı kapat',
+  'iki.kapat': 'Kapat',
+  'iki.hepsiniKapat': 'İki kitabı kapat',
   'iki.yanina': 'Yanına kitap aç',
   'iki.yaninaIpucu': 'Yanına ikinci bir kitap aç',
   'iki.kitaplik': 'Kitaplık',

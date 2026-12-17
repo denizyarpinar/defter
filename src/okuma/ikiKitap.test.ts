@@ -85,6 +85,28 @@ function kur(olcu: Olcu = { w: 1180, h: 820 }, servis: Pick<OkuyucuServis, 'sonT
 }
 
 describe('B shell', () => {
+  it('D1-4: two swaps restore the CSS order without resizing or rebuilding the sides', () => {
+    const k = kur(); k.kabuk.goster(); k.b.open = true;
+    const resizes = vi.mocked(k.a.resize).mock.calls.length;
+    k.kabuk.takas(); expect(k.app.classList.contains('ik-takas')).toBe(true);
+    k.kabuk.takas(); expect(k.app.classList.contains('ik-takas')).toBe(false);
+    expect(k.a.resize).toHaveBeenCalledTimes(resizes);
+    expect(k.kurulum()).toBe(1);
+    k.kabuk.takas(); k.kabuk.gizle();
+    expect(k.app.classList.contains('ik-takas')).toBe(false);
+  });
+
+  it.each([false, true])('D1-4: opening transition locks input for 300 ms, reduce=%s', reduce => {
+    vi.useFakeTimers(); vi.stubGlobal('matchMedia', () => ({ matches: reduce }));
+    try {
+      const k = kur(); k.kabuk.goster(true);
+      expect(k.kabuk.gecis).toBe(!reduce);
+      k.kabuk.goster(true); expect(k.kurulum()).toBe(1);
+      if (!reduce) { k.kabuk.takas(); expect(k.app.classList.contains('ik-takas')).toBe(false); }
+      vi.advanceTimersByTime(300); expect(k.kabuk.gecis).toBe(false);
+      k.kabuk.gizle(); expect([...k.app.classList.set]).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
   it('built once on the first opening; 50 open / hide rounds keep one #readerB, the subscriptions and the window listeners', () => {
     const k = kur();
     k.kabuk.bagla();

@@ -6,6 +6,7 @@
 //      says false. Halves ±1 px, each .o-scroll inside its own box, B's 8 buttons hidden (also after another
 //      material and Ctrl+F in B), budget keys a: / b:, no console error.
 //   c) B closed → A full screen: 0 px against the same size's a) frame.
+//   d) D1-4 drawer: each side's contents drawer inside its own half (open, middle of opening / closing, ⇄), Chrome + WebKit.
 // Usage: node scripts/iki-kitap-kontrol.mjs [output folder]   (port 5211, else A0_PORT=5210; exit 0 = all passed)
 // The A0 helpers (SwiftShader flags, freePort, wait, the dev server, the process log) are imported, not copied.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,14 +15,19 @@ import { join, resolve } from 'node:path';
 process.env.A0_PORT ??= '5211';
 const A0 = await import('./okuyucu-tek-kitap-kareler.mjs');
 const { ORIGIN, FLAGS, startPreview, launch, sha, json, openTopic, pixelDiff } = A0;
+const { webkit } = await import('playwright-core');
+// IKI_KITAP_SADECE=cekmece: only the D1-4 drawer check (both engines); the full run also does it last.
+const SADECE_CEKMECE = process.env.IKI_KITAP_SADECE === 'cekmece';
 
 const OUT = resolve(process.argv[2] ?? 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/4-dilim1/D1-1/kilitli-kareler');
+const DENIZ = process.argv[3] ? resolve(process.argv[3]) : null;
+const d14Records = [];
 const SIZES = ['390x844', '820x1180', '1180x820', '1920x1080'];
 const LANGS = ['tr', 'en'];
 const B_DUGMELER = ['oPenBtnB', 'oAraBtnB', 'oFotoB', 'oDosyaB', 'oOkuB', 'oSayfaEkleB', 'oCopB', 'oTocEditB'];
 
-async function taze(browser, lang, width, height) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: 'reduce', timezoneId: 'Europe/Berlin', locale: lang === 'tr' ? 'tr-TR' : 'en-US', serviceWorkers: 'block' });
+async function taze(browser, lang, width, height, { dsf = 1, motion = 'reduce', video } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dsf, reducedMotion: motion, ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}), timezoneId: 'Europe/Berlin', locale: lang === 'tr' ? 'tr-TR' : 'en-US', serviceWorkers: 'block' });
   const hatalar = [], engellenen = [];
   try {
     await context.route('**/*', route => new URL(route.request().url()).origin === ORIGIN ? route.continue() : route.abort());
@@ -42,7 +48,7 @@ async function taze(browser, lang, width, height) {
       if (!sessionStorage.getItem('defter-dil-donus')) sessionStorage.setItem('defter-dil-donus', JSON.stringify({ kaynak: 'demo', kitapId: 'programlamaya-giris' }));
       document.addEventListener('DOMContentLoaded', () => {
         const style = document.createElement('style');
-        style.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
+        style.textContent = '*:not(#reader):not(#readerB),*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
         document.head.append(style);
       }, { once: true });
     });
@@ -104,14 +110,259 @@ const bOlcu = (page, dugmeler) => page.evaluate(dugmeler => {
 
 const icinde = (ic, dis) => !!ic && !!dis && ic.x >= dis.x - 0.5 && ic.y >= dis.y - 0.5 && ic.x + ic.w <= dis.x + dis.w + 0.5 && ic.y + ic.h <= dis.y + dis.h + 0.5;
 
+// D1-4 real panel selection, both contents and topic toolbars, CSS motion, keyboard and closing.
+const assert = (yes, message) => { if (!yes) throw new Error(message); };
+const sameBox = (a, b) => ['x', 'y', 'w', 'h'].every(k => Math.abs(a[k] - b[k]) <= 1);
+async function selectBook(page, id = 'lineer-cebir', source = 'sirt') {
+  await page.waitForFunction(() => window.__ikiKitap?.durum().panel.acik === false);
+  if (source === 'sirt') await page.evaluate(id => window.__ikiKitapDeney.rafa(id, 1), id);
+  await page.locator('#oYanina').click();
+  await page.locator('.ik-raf').first().waitFor();
+  if (source === 'sirt') {
+    await page.locator('.ik-raf[data-raf="1"]').click();
+    await page.locator(`.ik-sirt[data-id="${id}"]`).waitFor();
+    await page.waitForFunction(() => !window.__ikiKitap.durum().panel.gecis);
+    // Synchronous double activation: the second event must not open another B.
+    await page.locator(`.ik-sirt[data-id="${id}"]`).evaluate(e => { window.__d14ShelfTitle = document.querySelector('#ikPanel h2')?.textContent; e.click(); e.click(); });
+  } else {
+    await page.locator('.ik-arrivals').click();
+    await page.locator(`.ik-panel-row[data-id="${id}"]`).click();
+  }
+  await page.waitForFunction(() => window.__ikiKitap.durum().acik);
+}
+async function toolbar(page, selector) {
+  return page.locator(selector).evaluate(e => {
+    const r = e.getBoundingClientRect();
+    const buttons = [...e.querySelectorAll('.o-yer, #oCloseB, #rCloseB')].map(b => {
+      const x = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), w: x.width, h: x.height };
+    });
+    const children = [...e.children].filter(x => x.getBoundingClientRect().width > 0);
+    return { buttons, overflow: Math.max(0, e.scrollWidth - e.clientWidth), outside: children.some(c => {
+      const x = c.getBoundingClientRect(); return x.x < r.x - 1 || x.right > r.right + 1;
+    }) };
+  });
+}
+async function transitionFrames(page) {
+  const dir = join(DENIZ, '3-gecis-kareler'); mkdirSync(dir, { recursive: true });
+  const cdp = await page.context().newCDPSession(page), frames = [], start = Date.now();
+  cdp.on('Page.screencastFrame', frame => {
+    const file = `${String(frames.length + 1).padStart(4, '0')}.jpg`;
+    writeFileSync(join(dir, file), Buffer.from(frame.data, 'base64'));
+    frames.push({ file, ms: Date.now() - start, timestamp: frame.metadata.timestamp });
+    void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
+  });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1180, maxHeight: 820, everyNthFrame: 2 });
+  const done = new Promise(resolve => setTimeout(async () => {
+    await cdp.send('Page.stopScreencast').catch(() => {});
+    json(join(dir, 'kareler.json'), { sureMs: Date.now() - start, frames }); resolve();
+  }, 8000));
+  return { done };
+}
+async function d14(browser) {
+  for (const [w, h, lang, motion, dsf] of [[1180,820,'tr','no-preference',1], [820,1180,'tr','no-preference',1], [1920,1080,'tr','no-preference',1],
+    [1180,820,'en','reduce',1], [820,1180,'en','reduce',1], [1180,820,'tr','reduce',1],
+    ...(DENIZ ? [[1180,820,'tr','no-preference',2], [820,1180,'tr','no-preference',2]] : [])]) {
+    const rec = { boy: `${w}x${h}`, dil: lang, motion, dsf, sorunlar: [] }; d14Records.push(rec);
+    let t;
+    try {
+      t = await taze(browser, lang, w, h, { dsf, motion }); const { page } = t;
+      await openTopic(page);
+      const prefix = `d14-${w}x${h}-${lang}-${motion}-${dsf}`;
+      const before = await sabitle(page); writeFileSync(join(OUT, `${prefix}-a.png`), before);
+      const aState = await page.locator('#oScroll').evaluate(e => ({ top: e.scrollTop, zoom: document.querySelector('#okuyucu').classList.contains('zoomed') }));
+      const capture = DENIZ && dsf === 2 && w === 1180 ? await transitionFrames(page) : null;
+      await selectBook(page);
+      rec.gecis = await page.locator('#readerB').evaluate(e => { const s = getComputedStyle(e); return { animasyonMs: parseFloat(s.animationDuration) * 1000, opaklikMs: parseFloat(s.transitionDuration) * 1000 }; });
+      rec.gecisMs = Math.max(rec.gecis.animasyonMs, rec.gecis.opaklikMs);
+      assert(rec.gecisMs <= 300 && (motion !== 'reduce' || rec.gecisMs === 0), 'Geçiş süresi');
+      await page.waitForFunction(() => !window.__ikiKitap.durum().gecis);
+      await page.locator('#spreadB [data-u][data-t]').first().waitFor();
+      if (await page.locator('#spreadB .tp .shelf').count()) {
+        rec.rafEtiketi = await page.locator('#spreadB .tp .shelf').textContent();
+        assert(rec.rafEtiketi.includes(await page.evaluate(() => window.__d14ShelfTitle)), 'B kapağının raf adı');
+      }
+      rec.icindekiler = await toolbar(page, '#readerB > .r-top');
+      assert(await page.locator('#ikPanel').count() === 0 && await page.locator('#readerB').count() === 1, 'Panel kapanışı / tek B');
+      assert(await page.locator('#rBookB').textContent() !== await page.locator('#oBook').textContent(), 'Farklı kitap seçimi');
+      await sabitle(page);
+      if (DENIZ && dsf === 2 && w === 820) await page.screenshot({ path: join(DENIZ, '2-ipad-dik-b-icindekiler.png') });
+      // Both controls also work on the contents screen.
+      const contentsBox = await page.evaluate(() => window.__ikiKitap.durum());
+      await page.locator('#readerB > .r-top .o-yer').click();
+      rec.icindekilerTakas = await page.evaluate(() => window.__ikiKitap.durum());
+      assert(sameBox(contentsBox.aKutu, rec.icindekilerTakas.bKutu) && sameBox(contentsBox.bKutu, rec.icindekilerTakas.aKutu), 'İçindekiler takası');
+      await page.locator('#readerB > .r-top .o-yer').click();
+      await page.locator('#spreadB [data-u][data-t]').first().click();
+      await page.locator('#okuyucuB .o-page canvas').first().waitFor(); await sabitle(page);
+      rec.konu = await toolbar(page, '#okuyucuB .o-top');
+      rec.aUst = await toolbar(page, '#okuyucu .o-top');
+      assert(rec.aUst.overflow === 0 && !rec.aUst.outside, `A üst satır taşması ${JSON.stringify(rec.aUst)}`);
+      if (DENIZ && dsf === 2 && w === 1180) await page.screenshot({ path: join(DENIZ, '1-ipad-yatay-iki-konu.png') });
+      await capture?.done;
+      for (const bar of [rec.icindekiler, rec.konu]) assert(bar.buttons.length === 2 && bar.buttons.every(b => b.w >= 44 && b.h >= 44) && bar.overflow === 0 && !bar.outside, `Düğme / taşma ${JSON.stringify(bar)}`);
+      await page.evaluate(() => { window.__d14Canvas = [...document.querySelectorAll('#okuyucu canvas, #okuyucuB canvas')]; });
+      const original = await page.evaluate(() => window.__ikiKitap.durum());
+      await page.locator('#okuyucuB .o-yer').click();
+      rec.takas = await page.evaluate(() => ({ ...window.__ikiKitap.durum(), canvasAyni: window.__d14Canvas.length === document.querySelectorAll('#okuyucu canvas, #okuyucuB canvas').length && window.__d14Canvas.every((c,i) => c === [...document.querySelectorAll('#okuyucu canvas, #okuyucuB canvas')][i]) }));
+      assert(sameBox(original.aKutu, rec.takas.bKutu) && sameBox(original.bKutu, rec.takas.aKutu) && rec.takas.canvasAyni, 'Konu takası / canvas kimliği');
+      await page.locator('#okuyucuB .o-yer').click();
+      assert(sameBox(original.aKutu, (await page.evaluate(() => window.__ikiKitap.durum())).aKutu), 'İkinci takas başa dönmedi');
+      await page.locator('#oCloseB').click(); await page.waitForTimeout(600);
+      const after = await sabitle(page); writeFileSync(join(OUT, `${prefix}-son.png`), after);
+      rec.pikselFarki = await pixelDiff(join(OUT, `${prefix}-a.png`), join(OUT, `${prefix}-son.png`), join(OUT, `${prefix}-fark.png`));
+      assert(rec.pikselFarki === 0, `A tam ekran ${rec.pikselFarki} px`);
+      assert(JSON.stringify(aState) === JSON.stringify(await page.locator('#oScroll').evaluate(e => ({ top: e.scrollTop, zoom: document.querySelector('#okuyucu').classList.contains('zoomed') }))), 'A sayfa/yakınlık');
+      assert(!(await page.evaluate(() => window.__ikiKitap.durum().butceAnahtarlari)).some(k => k.startsWith('b:')), 'B bütçesi kaldı');
+      // Same book opens in contents, × there closes only B.
+      await selectBook(page, 'programlamaya-giris'); await page.waitForFunction(() => !window.__ikiKitap.durum().gecis);
+      await page.locator('#spreadB [data-u][data-t]').first().click();
+      await page.locator('#okuyucuB .o-page canvas').first().waitFor(); await sabitle(page);
+      const readPages = () => page.evaluate(() => ({ a: document.getElementById('oPno').textContent, b: document.getElementById('oPnoB').textContent }));
+      const pagesBefore = await readPages();
+      await page.locator('#oBookB').click(); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(100);
+      rec.okB = await readPages(); assert(rec.okB.a === pagesBefore.a && rec.okB.b !== pagesBefore.b, 'Ok tuşu B odağı');
+      await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(100);
+      await page.locator('#oBook').click(); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(100);
+      rec.okA = await readPages(); assert(rec.okA.a !== pagesBefore.a && rec.okA.b === pagesBefore.b, 'Ok tuşu A odağı');
+      await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(100);
+      await page.locator('#oCloseB').click(); assert(!await page.evaluate(() => window.__ikiKitap.durum().acik), 'Aynı kitap B ×');
+      await selectBook(page); await page.waitForFunction(() => !window.__ikiKitap.durum().gecis);
+      await page.locator('#rCloseB').click(); assert(!await page.evaluate(() => window.__ikiKitap.durum().acik), 'İçindekiler ×');
+      await selectBook(page); await page.waitForFunction(() => !window.__ikiKitap.durum().gecis);
+      await page.locator('#oTocBtn').click(); await page.keyboard.press('Escape');
+      await page.locator('#oToc').waitFor({ state: 'hidden' });
+      assert(await page.evaluate(() => window.__ikiKitap.durum().acik) && await page.locator('#oToc').isHidden(), 'Esc önce katman');
+      await page.keyboard.press('Escape'); assert(!await page.evaluate(() => window.__ikiKitap.durum().acik) && await page.locator('#okuyucu').isVisible(), 'Esc sonra B');
+      await selectBook(page); await page.waitForFunction(() => !window.__ikiKitap.durum().gecis);
+      await page.locator('#oClose').click(); await page.waitForTimeout(400);
+      assert(await page.locator('#okuyucu').isHidden() && await page.locator('#readerB').isHidden(), 'A Kapat');
+      if (w === 1180 && lang === 'tr' && motion === 'reduce' && dsf === 1) {
+        await openTopic(page);
+        const scroll = await page.locator('#oScroll').boundingBox();
+        await page.mouse.move(scroll.x + scroll.width / 2, scroll.y + scroll.height / 3);
+        await page.keyboard.down('Control'); await page.mouse.wheel(0, -300); await page.keyboard.up('Control');
+        await page.waitForTimeout(600);
+        const zoomState = () => page.evaluate(() => ({ zoomed: document.getElementById('okuyucu').classList.contains('zoomed'), width: document.getElementById('oPages').style.width, page: document.getElementById('oPno').textContent }));
+        rec.yakinOnce = await zoomState(); assert(rec.yakinOnce.zoomed, 'A yakınlaştırma kurulamadı');
+        await selectBook(page); await page.locator('#rCloseB').click(); await page.waitForTimeout(600);
+        rec.yakinSonra = await zoomState(); assert(JSON.stringify(rec.yakinOnce) === JSON.stringify(rec.yakinSonra), 'B kapandıktan sonra A yakınlığı/sayfası');
+      }
+      rec.konsolHatasi = t.hatalar.length; assert(rec.konsolHatasi === 0, JSON.stringify(t.hatalar));
+    } catch(e) { rec.sorunlar.push(e.stack ?? String(e)); }
+    finally { await t?.context.close(); }
+    json(join(OUT, 'd14-sonuc.json'), d14Records); console.log(`D1-4 ${rec.boy} ${lang} ${motion} dsf${dsf}: ${rec.sorunlar.join(' | ') || 'tamam'}`);
+  }
+}
+
+// D1-4 drawer: each side's contents drawer stays inside its own half, open and at the middle frame of its
+// opening / closing transition (paused there), before and after ⇄, in Chrome and WebKit (the iPad's engine).
+// "Seen" = the drawer's box cut by every ancestor that clips; the other half's pixels must not change.
+const cekmeceKayitlari = [];
+const TARAF = {
+  A: { pane: 'reader', btn: 'oTocBtn', toc: 'oToc', close: 'oTocClose', other: 'readerB' },
+  B: { pane: 'readerB', btn: 'oTocBtnB', toc: 'oTocB', close: 'oTocCloseB', other: 'reader' },
+};
+const cekmeceOlcu = (page, ids) => page.evaluate(ids => {
+  const kutu = r => ({ x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top });
+  const toc = document.getElementById(ids.toc), r = toc.getBoundingClientRect();
+  let g = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  for (let p = toc.parentElement; p; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+    const q = p.getBoundingClientRect();
+    g = { left: Math.max(g.left, q.left), top: Math.max(g.top, q.top), right: Math.min(g.right, q.right), bottom: Math.min(g.bottom, q.bottom) };
+  }
+  g = { left: Math.max(g.left, 0), top: Math.max(g.top, 0), right: Math.min(g.right, innerWidth), bottom: Math.min(g.bottom, innerHeight) };
+  const bos = g.right <= g.left || g.bottom <= g.top;
+  const pane = document.getElementById(ids.pane);
+  return { kutu: kutu(r), gorunen: bos ? null : kutu(g), bolme: kutu(pane.getBoundingClientRect()), diger: kutu(document.getElementById(ids.other).getBoundingClientRect()),
+    gizli: toc.hidden, transform: getComputedStyle(toc).transform, tasma: getComputedStyle(pane).overflowX };
+}, ids);
+// The drawer's own transform transition, paused at its middle (null: this engine started none, e.g. Chrome
+// gives a just-shown element no opening transition).
+async function ortaKare(page, id) {
+  return page.evaluate(id => new Promise(res => {
+    const t0 = performance.now();
+    const bak = () => {
+      const a = document.getElementById(id).getAnimations().find(x => x.transitionProperty === 'transform');
+      if (a) { a.pause(); const d = a.effect.getTiming().duration; a.currentTime = d / 2; requestAnimationFrame(() => requestAnimationFrame(() => res({ sureMs: d, ortaMs: d / 2 }))); }
+      else if (performance.now() - t0 > 150) res(null);
+      else requestAnimationFrame(bak);
+    };
+    bak();
+  }), id);
+}
+const bitir = (page, id) => page.evaluate(id => { for (const a of document.getElementById(id).getAnimations()) a.finish(); }, id);
+async function cekmece(browsers) {
+  const SON_DENIZ = { '1180x820': '3-ipad-yatay-b-icindekiler-cekmece.png', '820x1180': '4-ipad-dik-b-icindekiler-cekmece.png' };
+  const durumlar = [];
+  for (const [motor] of browsers) for (const [w, h] of [[1180, 820], [820, 1180], [640, 600]]) durumlar.push([motor, w, h, 1]);
+  if (DENIZ) for (const boy of Object.keys(SON_DENIZ)) durumlar.push(['chrome', ...boy.split('x').map(Number), 2]);
+  for (const [motor, w, h, dsf] of durumlar) {
+    const browser = browsers.find(b => b[0] === motor)[1];
+    const rec = { motor, boy: `${w}x${h}`, dsf, olcumler: [], sorunlar: [] }; cekmeceKayitlari.push(rec);
+    let t;
+    try {
+      t = await taze(browser, 'tr', w, h, { dsf, motion: 'no-preference' }); const { page } = t;
+      await openTopic(page);
+      await selectBook(page); await page.waitForFunction(() => !window.__ikiKitap.durum().gecis);
+      await page.locator('#spreadB [data-u][data-t]').first().click();
+      await page.locator('#okuyucuB .o-page canvas').first().waitFor(); await sabitle(page);
+      // only now (the way to B as in d14): drop taze's "no transitions" style, the drawer's own transition is measured
+      await page.evaluate(() => [...document.querySelectorAll('style')].find(s => s.textContent.startsWith('*:not(#reader):not(#readerB)'))?.remove());
+      for (const takas of [false, true]) {
+        if (takas) { await page.locator('#okuyucuB .o-yer').click(); await page.waitForTimeout(400); await sabitle(page); }
+        for (const taraf of ['B', 'A']) {
+          const ids = TARAF[taraf], ad = `${motor}-${w}x${h}-dsf${dsf}${takas ? '-takas' : ''}-${taraf}`;
+          const o = { ad, takas, taraf };
+          const digerKutu = (await cekmeceOlcu(page, ids)).diger;
+          const klip = { x: digerKutu.x, y: digerKutu.y, width: digerKutu.w, height: digerKutu.h };
+          const digerOnce = await page.screenshot({ clip: klip, caret: 'hide' });
+          const kontrol = async (adim, orta) => {
+            const m = await cekmeceOlcu(page, ids); o[adim] = { ...m, orta };
+            if (!m.gorunen || !icinde(m.gorunen, m.bolme)) rec.sorunlar.push(`${ad} ${adim}: görünen çekmece ${JSON.stringify(m.gorunen)} kendi bölmesi ${JSON.stringify(m.bolme)} dışında`);
+            const digerSimdi = await page.screenshot({ clip: klip, caret: 'hide' });
+            o[adim].digerFark = sha(digerOnce) === sha(digerSimdi) ? 0 : -1;
+            if (o[adim].digerFark !== 0) {
+              writeFileSync(join(OUT, `cekmece-${ad}-${adim}-diger-once.png`), digerOnce); writeFileSync(join(OUT, `cekmece-${ad}-${adim}-diger.png`), digerSimdi);
+              o[adim].digerFark = await pixelDiff(join(OUT, `cekmece-${ad}-${adim}-diger-once.png`), join(OUT, `cekmece-${ad}-${adim}-diger.png`));
+              rec.sorunlar.push(`${ad} ${adim}: öbür bölmede ${o[adim].digerFark} piksel değişti`);
+            }
+            return m;
+          };
+          await page.locator(`#${ids.btn}`).click();
+          const acOrta = await ortaKare(page, ids.toc);
+          if (acOrta) { await kontrol('acilisOrta', acOrta); await page.screenshot({ path: join(OUT, `cekmece-${ad}-acilis-orta.png`) }); }
+          await bitir(page, ids.toc); await page.waitForTimeout(100);
+          const acik = await kontrol('acik', null);
+          if (acik.gizli || acik.transform !== 'none' || !icinde(acik.kutu, acik.bolme)) rec.sorunlar.push(`${ad} açık: kutu ${JSON.stringify(acik.kutu)} bölme ${JSON.stringify(acik.bolme)} ${acik.transform}`);
+          await page.screenshot({ path: join(OUT, `cekmece-${ad}-acik.png`) });
+          if (DENIZ && dsf === 2 && taraf === 'B' && !takas) await page.screenshot({ path: join(DENIZ, SON_DENIZ[`${w}x${h}`]) });
+          await page.locator(`#${ids.close}`).click();
+          const kapOrta = await ortaKare(page, ids.toc);
+          if (!kapOrta) rec.sorunlar.push(`${ad}: kapanış geçişi bulunamadı`);
+          else { await kontrol('kapanisOrta', kapOrta); await page.screenshot({ path: join(OUT, `cekmece-${ad}-kapanis-orta.png`) }); }
+          await bitir(page, ids.toc);
+          await page.locator(`#${ids.toc}`).waitFor({ state: 'hidden' });
+          rec.olcumler.push(o);
+        }
+      }
+      rec.konsolHatasi = t.hatalar.length; if (t.hatalar.length) rec.sorunlar.push(JSON.stringify(t.hatalar));
+    } catch (e) { rec.sorunlar.push(e.stack ?? String(e)); }
+    finally { await t?.context.close(); }
+    json(join(OUT, 'cekmece-sonuc.json'), cekmeceKayitlari);
+    console.log(`Çekmece ${motor} ${rec.boy} dsf${dsf}: ${rec.sorunlar.join(' | ') || 'tamam'}`);
+  }
+}
+
 async function main() {
-  mkdirSync(OUT, { recursive: true });
+  mkdirSync(OUT, { recursive: true }); if (DENIZ) mkdirSync(DENIZ, { recursive: true });
   const server = await startPreview(true);
   const kayitlar = [], hatalarHepsi = [], basla = Date.now();
-  let browser;
+  let browser, wk;
   try {
     browser = await launch();
-    for (const size of SIZES) for (const lang of LANGS) {
+    for (const size of SADECE_CEKMECE ? [] : SIZES) for (const lang of LANGS) {
       const [W, H] = size.split('x').map(Number);
       const ad = `${size}-${lang}`;
       const k = { ad, boy: size, dil: lang, sorunlar: [] };
@@ -198,18 +449,22 @@ async function main() {
       json(join(OUT, 'sonuc.json'), { kayitlar });
       console.log(`${ad}: ${k.sorunlar.length ? k.sorunlar.join(' | ') : 'tamam'}`);
     }
-  } finally { await browser?.close(); await server.stop(); }
+    if (!SADECE_CEKMECE) await d14(browser);
+    wk = await webkit.launch({ headless: true });
+    await cekmece([['chrome', browser], ['webkit', wk]]);
+  } finally { await browser?.close(); await wk?.close(); await server.stop(); }
   const kareler = kayitlar.flatMap(k => [k.a?.sha256 && `a-${k.ad}.png`, k.b?.sha256 && `b-${k.ad}.png`, k.c?.sha256 && `c-${k.ad}.png`]).filter(Boolean);
-  const gecti = kayitlar.length === SIZES.length * LANGS.length && kayitlar.every(k => !k.sorunlar.length);
+  const gecti = kayitlar.length === (SADECE_CEKMECE ? 0 : SIZES.length * LANGS.length) && kayitlar.every(k => !k.sorunlar.length) && d14Records.every(k => !k.sorunlar.length)
+    && cekmeceKayitlari.length >= 6 && cekmeceKayitlari.every(k => !k.sorunlar.length);
   const ozet = {
-    gecti, saniye: (Date.now() - basla) / 1000, sunucu: `vite dev ${ORIGIN}`, adres: '/?demo&ikiKitap=1&lang=tr|en', flags: FLAGS,
+    gecti, d14: d14Records, cekmece: cekmeceKayitlari, saniye: (Date.now() - basla) / 1000, sunucu: `vite dev ${ORIGIN}`, adres: '/?demo&ikiKitap=1&lang=tr|en', flags: FLAGS,
     a: kayitlar.filter(k => k.a?.sha256).length, b: kayitlar.filter(k => k.b?.sha256).length,
     red390: kayitlar.filter(k => k.boy === '390x844').map(k => ({ ad: k.ad, acildi: k.b?.acildi, durum: k.b?.durum })),
     c0px: kayitlar.filter(k => k.c).map(k => ({ ad: k.ad, degisenPiksel: k.c.degisenPiksel })),
     konsolHatasi: hatalarHepsi.length, engellenenDisIstek: [...new Set(kayitlar.flatMap(k => k.engellenenDisIstek ?? []))], kareler, kayitlar,
   };
   json(join(OUT, 'sonuc.json'), ozet);
-  console.log(`Sonuç: a ${ozet.a}, b ${ozet.b}, c ${ozet.c0px.length}, konsol hatası ${ozet.konsolHatasi}, çıkış ${gecti ? 0 : 1}`);
+  console.log(`Sonuç: a ${ozet.a}, b ${ozet.b}, c ${ozet.c0px.length}, çekmece ${cekmeceKayitlari.filter(k => !k.sorunlar.length).length}/${cekmeceKayitlari.length}, konsol hatası ${ozet.konsolHatasi}, çıkış ${gecti ? 0 : 1}`);
   return gecti ? 0 : 1;
 }
 

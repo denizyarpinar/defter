@@ -963,6 +963,10 @@ export const en: Sozluk = {
   'duyuru.gosterme': "Don't show again",
   'duyuru.don': "Back to studying",
   // D1-1: two books side by side (only with ?ikiKitap=1)
+  'iki.taraflariDegistir': 'Swap sides',
+  'iki.bKapat': 'Close second book',
+  'iki.kapat': 'Close',
+  'iki.hepsiniKapat': 'Close both books',
   'iki.yanina': 'Open alongside',
   'iki.yaninaIpucu': 'Open a second book alongside',
   'iki.kitaplik': 'Library',

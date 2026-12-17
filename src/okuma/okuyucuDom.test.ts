@@ -110,7 +110,7 @@ describe('okuyucuDom (A5)', () => {
   const a = html.slice(aBas, aSon).trim();
   const idler = (s: string) => [...s.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
 
-  it('B is an exact copy of the complete reader, with every id and id reference suffixed', () => {
+  it('B copies the complete reader with suffixed ids, plus its two swap buttons and contents close', () => {
     expect(sablon).toBeDefined();
     const b = sablon!;
     expect(idler(b)).toEqual(idler(a).map(id => id + 'B'));
@@ -119,7 +119,12 @@ describe('okuyucuDom (A5)', () => {
       if (attr === 'href') return value.startsWith('#') ? ` ${attr}="${value}B"` : all;
       return ` ${attr}="${value.split(/\s+/).map(v => v + 'B').join(' ')}"`;
     });
-    expect(b).toBe(beklenen);
+    expect(b.match(/class="(?:rb|o-penbtn) o-yer"/g)).toHaveLength(2);
+    expect(b).toContain('id="rCloseB" data-t-aria="iki.bKapat"');
+    const base = b.replace(/<button class="(?:rb|o-penbtn) o-yer"[\s\S]*?<\/button>/g, '')
+      .replace(/<button class="rb ik-bkapat" id="rCloseB"[\s\S]*?<\/button>/, beklenen.match(/<button class="rb" id="rCloseB"[\s\S]*?<\/button>/)![0])
+      .replace(/<button class="o-close" id="oCloseB"[\s\S]*?<\/button>/, beklenen.match(/<button class="o-close" id="oCloseB"[\s\S]*?<\/button>/)![0]);
+    expect(base.replace(/\s+/g, ' ')).toBe(beklenen.replace(/\s+/g, ' '));
   });
 
   it('B exists only in inert template content, outside document id lookup and CSS selection', async () => {

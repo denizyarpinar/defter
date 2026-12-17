@@ -8,12 +8,14 @@ export interface TarafSecenek {
   yanYana(): boolean;
   // D1-1, B only: pen, search, zoom and the Drive-writing buttons stay hidden / off (K131); A: absent
   kisitli?: boolean;
+  boyuttaYakiniKoru?: boolean;
 }
 
 export interface YonetilenTaraf {
   isOkuyucuOpen(): boolean;
   keydown(e: KeyboardEvent): void;
   resize(): void;
+  kitapId?(): string | undefined;
 }
 
 // A popover's resize subscription: returns the unsubscribe function.
@@ -23,6 +25,14 @@ export type BoyutDinle = (f: () => void) => () => void;
 export class OkuyucuYonetici {
   odak: 'a' | 'b' | null = null;
   private bagli = false;
+  ikinciyiKapat?: () => boolean;
+  anaKapanacak?: () => void;
+  bIcindekilerTus?: (e: KeyboardEvent) => void;
+
+  kayitYazilsin = (ad: 'a' | 'b', kitapId: string): boolean => {
+    const other = this.taraflar[ad === 'a' ? 'b' : 'a'];
+    return !other?.isOkuyucuOpen() || other.kitapId?.() !== kitapId || (this.odak ?? 'a') === ad;
+  };
   // Popovers subscribe in their original construction order. Their callbacks run
   // after the reader's resize handler, through the same single window listener.
   private readonly boyutDinleyicileri = new Set<() => void>();
@@ -38,7 +48,10 @@ export class OkuyucuYonetici {
 
   odakla = (ad: 'a' | 'b'): void => { if (this.taraflar[ad]) this.odak = ad; };
   private hedef = (): YonetilenTaraf => (this.odak && this.taraflar[this.odak]) || this.taraflar.a;
-  keydown = (e: KeyboardEvent): void => { this.hedef().keydown(e); };
+  keydown = (e: KeyboardEvent): void => {
+    if (this.odak === 'b' && !this.taraflar.b?.isOkuyucuOpen() && this.bIcindekilerTus) this.bIcindekilerTus(e);
+    else this.hedef().keydown(e);
+  };
   // D1-1: the focused side, then the other side if its reader is open (side by side both change), then the
   // subscribers in registration order. With A only: as before.
   resize = (): void => {

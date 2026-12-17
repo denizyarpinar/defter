@@ -4,7 +4,9 @@ import { OkuyucuServis } from './okuyucuServis';
 import { OkuyucuYonetici } from './okuyucuYonetici';
 // D1-1: after the reader, so the modules load in the order of before (IcindekilerKitabi comes through OkuyucuTaraf)
 import { aBoyutu, ikiKitapAcik, ikiKitapKilidi, IkiKitapKabugu, kutu } from './ikiKitap';
-import { IcindekilerKitabi } from '../ui/IcindekilerKitabi';
+import { IcindekilerKitabi, type ReaderContext } from '../ui/IcindekilerKitabi';
+import type { Book } from '../model/types';
+import { markOpened } from './okumaDurumu';
 import type { DriveLocation } from '../drive/driveLibrary';
 import type { RoomScene } from '../scene';
 import type { MiniKitaplikCore, SelectionSource } from '../ui/miniKitaplik';
@@ -14,38 +16,63 @@ export type { SayfaIsiBaglami } from './OkuyucuTaraf';
 const servis = new OkuyucuServis();
 // Without ?ikiKitap=1 exactly as before. With it, A's size is its own box while B is open (ikiKitap.ts).
 const kilit = ikiKitapKilidi();
-const a = new OkuyucuTaraf(document, { ad: 'a', sonek: '', kalemTercihAnahtari: 'defter.kalem', boyut: kilit ? aBoyutu : viewSize, yanYana: kilit ? ikiKitapAcik : () => false }, servis);
+const a = new OkuyucuTaraf(document, { ad: 'a', sonek: '', kalemTercihAnahtari: 'defter.kalem', boyut: kilit ? aBoyutu : viewSize, yanYana: kilit ? ikiKitapAcik : () => false, boyuttaYakiniKoru: kilit }, servis);
 const yonetici = new OkuyucuYonetici({ a }, servis);
 a.yonetici = yonetici;
 
 // Two books, D1-1: only with ?ikiKitap=1. Without it nothing below runs (no element, class or listener).
 let panel: MiniKitaplikCore | null = null;
-let bindPanel: ((scene: Pick<RoomScene, 'kitaplikGoruntusu' | 'kitaplikDegisti'>, bookTitle: (id: string) => string) => Promise<void>) | undefined;
-export function ikiKitapSahneBagla(scene: Pick<RoomScene, 'kitaplikGoruntusu' | 'kitaplikDegisti'>, bookTitle: (id: string) => string): void {
+type SelectedBook = { book: Book; folder: string; context?: ReaderContext };
+let bindPanel: ((scene: Pick<RoomScene, 'kitaplikGoruntusu' | 'kitaplikDegisti'>, bookTitle: (id: string) => string, findBook: (id: string) => SelectedBook | null) => Promise<void>) | undefined;
+export function ikiKitapSahneBagla(scene: Pick<RoomScene, 'kitaplikGoruntusu' | 'kitaplikDegisti'>, bookTitle: (id: string) => string, findBook: (id: string) => SelectedBook | null): void {
   if (!kilit) return;
-  void bindPanel?.(scene, bookTitle);
+  void bindPanel?.(scene, bookTitle, findBook);
 }
 export function ikiKitapPaneliKapat(): void { if (kilit) panel?.close(); }
 
 function ikiKitapKur(yer: () => DriveLocation | null): void {
+  let contents: IcindekilerKitabi;
+  let selected: SelectedBook | null = null;
   const kabuk = new IkiKitapKabugu<OkuyucuTaraf>({
     belge: document, yonetici, yer,
     kur: kok => {
       const boyut = kutu(() => document.getElementById('readerB'));
       const b = new OkuyucuTaraf(kok, { ad: 'b', sonek: 'B', kalemTercihAnahtari: 'defter.kalem.b', boyut, yanYana: () => true, kisitli: true }, servis);
       b.yonetici = yonetici;
-      // only for the shell (readerShell); B's contents book is wired in D1-4
-      return { taraf: b, kitap: new IcindekilerKitabi(kok, { sonek: 'B', boyut }) };
+      contents = new IcindekilerKitabi(kok, { sonek: 'B', boyut });
+      contents.initReader(kabuk.gizle, (unit, topic, resume) => {
+        if (!selected || kabuk.gecis || !kabuk.acik) return;
+        yonetici.odakla('b');
+        void b.openOkuyucu(selected.book, selected.folder, unit, topic, kabuk.gizle, resume);
+      }, () => {});
+      kok.addEventListener('pointerdown', () => yonetici.odakla('b'), true);
+      kok.querySelectorAll('.o-yer').forEach(button => button.addEventListener('click', kabuk.takas));
+      return { taraf: b, kitap: contents };
     },
   });
   kabuk.bagla();
+  yonetici.ikinciyiKapat = () => { if (!kabuk.acik) return false; kabuk.gizle(); return true; };
+  yonetici.anaKapanacak = kabuk.gizle;
+  yonetici.bIcindekilerTus = e => {
+    if (document.getElementById('ikPanel') || !kabuk.acik || kabuk.gecis) return;
+    contents?.keydown(e);
+  };
   let lastSelection: { id: string; kaynak: SelectionSource } | null = null;
-  bindPanel = async (scene, bookTitle) => {
+  bindPanel = async (scene, bookTitle, findBook) => {
     const { miniKitaplik } = await import('../ui/miniKitaplik');
     if (panel) return;
     panel = miniKitaplik({ belge: document, duzen: kabuk.duzen, boyutDinle: yonetici.boyutDinle,
       butce: servis.budget, sahne: scene, kitapAdi: bookTitle, dugme: () => document.getElementById('oYanina'),
-      onSec: (id, kaynak) => { lastSelection = { id, kaynak }; },
+      onSec: (id, kaynak) => {
+        if (kabuk.acik || kabuk.gecis || !a.isOkuyucuOpen()) return;
+        const found = findBook(id);
+        if (!found || kabuk.duzen() === null) return;
+        lastSelection = { id, kaynak }; selected = found;
+        panel?.close();
+        if (!kabuk.goster(true)) return;
+        markOpened(found.book);
+        contents.openReader(found.book, found.context ?? { shelfName: null, daysSinceOpened: null, owner: null });
+      },
     });
     document.getElementById('oYanina')?.addEventListener('click', () => { if (!kabuk.acik && a.isOkuyucuOpen()) panel?.toggle(); });
   };
@@ -66,7 +93,7 @@ function ikiKitapKur(yer: () => DriveLocation | null): void {
         return true;
       },
       kapat: () => { kabuk.gizle(); },
-      durum: () => ({ acik: kabuk.acik, duzen: kabuk.duzen(), aKutu: rect('reader'), bKutu: kabuk.acik ? rect('readerB') : null, butceAnahtarlari: servis.budget.keys,
+      durum: () => ({ acik: kabuk.acik, gecis: kabuk.gecis, odak: yonetici.odak, duzen: kabuk.duzen(), aKutu: rect('reader'), bKutu: kabuk.acik ? rect('readerB') : null, butceAnahtarlari: servis.budget.keys,
         panel: { ...panel?.status(), sonSecim: lastSelection } }),
     };
   }

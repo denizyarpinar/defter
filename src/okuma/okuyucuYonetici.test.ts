@@ -12,6 +12,26 @@ const taraf = (open = true): YonetilenTaraf & { open: boolean } => ({
   open, isOkuyucuOpen() { return this.open; }, keydown: vi.fn(), resize: vi.fn(),
 });
 
+it('D1-4: arrows route only to the last touched side; contents B also receives its keys', () => {
+  const a = taraf(), b = taraf();
+  const m = new OkuyucuYonetici({ a, b }, { sonTarafKapandi: vi.fn() });
+  const e = { key: 'ArrowRight' } as KeyboardEvent;
+  m.odakla('b'); m.keydown(e);
+  expect(b.keydown).toHaveBeenCalledExactlyOnceWith(e); expect(a.keydown).not.toHaveBeenCalled();
+  m.odakla('a'); m.keydown(e); expect(a.keydown).toHaveBeenCalledExactlyOnceWith(e);
+  b.open = false; m.bIcindekilerTus = vi.fn(); m.odakla('b'); m.keydown(e);
+  expect(m.bIcindekilerTus).toHaveBeenCalledExactlyOnceWith(e);
+});
+
+it('D1-4 K120d: same book writes only from the last touched side; different books both write', () => {
+  const a = { ...taraf(), kitapId: () => 'same' }, b = { ...taraf(), kitapId: () => 'same' };
+  const m = new OkuyucuYonetici({ a, b }, { sonTarafKapandi: vi.fn() });
+  expect(m.kayitYazilsin('a', 'same')).toBe(true); expect(m.kayitYazilsin('b', 'same')).toBe(false);
+  m.odakla('b'); expect(m.kayitYazilsin('a', 'same')).toBe(false); expect(m.kayitYazilsin('b', 'same')).toBe(true);
+  expect(m.kayitYazilsin('a', 'different')).toBe(true);
+  b.open = false; expect(m.kayitYazilsin('a', 'same')).toBe(true);
+});
+
 async function kirliServis() {
   const s = new OkuyucuServis();
   const pdf = await PDFDocument.create();

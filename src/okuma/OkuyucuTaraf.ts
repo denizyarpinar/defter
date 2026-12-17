@@ -210,7 +210,7 @@ sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (!this.s.kisitli && !this.konusuz && !this.bosDurum) this.arama.ac(); return; }
     // The editor's document capture handler cancels the drag; leave its panel open.
     if (e.key === 'Escape' && this.duzenleyici?.surukleniyor) return;
-    if (e.key === 'Escape') { e.stopPropagation(); if (this.toolbar?.closePopover() || this.temizDugme?.balonKapat() || this.sayfaEkleBalon?.balonKapat()) return; if (this.tocOpen) this.closeToc(); else if (this.arama.acik) this.arama.kapat(); else this.closeOkuyucu(); return; }
+    if (e.key === 'Escape') { e.stopPropagation(); if (this.toolbar?.closePopover() || this.temizDugme?.balonKapat() || this.sayfaEkleBalon?.balonKapat()) return; if (this.tocOpen) this.closeToc(); else if (this.arama.acik) this.arama.kapat(); else if (!this.yonetici.ikinciyiKapat?.()) this.closeOkuyucu(); return; }
     // pen mode: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z and Ctrl+Y redo (not while typing somewhere)
     if (!this.s.kisitli && this.penOn && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e.target)) {
       const k = e.key.toLowerCase();
@@ -219,6 +219,11 @@ sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
         this.undoRedo(k === 'y' || e.shiftKey);
         return;
       }
+    }
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && this.mode === 'pdf' && this.s.yanYana() && !typing(e.target)) {
+      e.preventDefault();
+      if (!this.zoom.zoomed) this.goToPage(this.focusPage() + (e.key === 'ArrowRight' ? 1 : -1));
+      return;
     }
     if (this.mode === 'kitap' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
       && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLInputElement)) {
@@ -231,7 +236,7 @@ sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
     // task 6.S-2: book mode's new size is laid out by the ResizeObserver already (no second layout)
     this.resizeTimer = window.setTimeout(() => {
       if (this.open) this.showSelectedTab();
-      if (this.open && this.pages.length && (this.mode !== 'kitap' || this.kitapAlanDegisti())) { this.zoom.reset(); this.dropDetails(); this.relayout(); }
+      if (this.open && this.pages.length && (this.mode !== 'kitap' || this.kitapAlanDegisti())) { if (!this.s.boyuttaYakiniKoru) this.zoom.reset(); this.dropDetails(); this.relayout(); }
     }, 150);
   };
 
@@ -760,7 +765,7 @@ showPageNumber = (): void => {
 // cur: the page the reader is on; shown: the pages on screen (book mode: one or two).
 recordReading = (cur: number, shown: number[]): void => {
   const b = this.book, p = this.pages[cur];
-  if (!b || !p) return;
+  if (!b || !p || !this.yonetici.kayitYazilsin(this.s.ad, b.id)) return;
   // PDF mode: a page counts as seen when it is the current one, the last one also when the list is at its end
   const s = this.dom.scroll;
   const atEnd = this.mode === 'pdf' && s.scrollTop + s.clientHeight >= s.scrollHeight - 2;
@@ -2483,8 +2488,11 @@ showPages = (p: BookPage[], r: number[], scrollTo: number, emptyText: string, ki
   this.temizDegerlendir();
 };
 
+kitapId = (): string | undefined => this.book?.id;
+
 closeOkuyucu = (): void => {
   if (!this.open) return;
+  if (this.s.ad === 'a') this.yonetici.anaKapanacak?.();
   this.open = false;
   this.session++;
   cancelAnimationFrame(this.fpsRaf); this.fpsRaf = 0;
@@ -2609,7 +2617,8 @@ kitapDuzenIste = (): void => {
       addEventListener('pointercancel', sonra, true);
       return;
     }
-    this.zoom.reset(); this.dropDetails(); this.relayout();   // as the window resize; the pen stays on
+    if (!this.s.boyuttaYakiniKoru) this.zoom.reset();
+    this.dropDetails(); this.relayout();   // as the window resize; the pen stays on
   });
 };
 
@@ -3292,7 +3301,10 @@ konuSayfaIsiVar = async (kitapId: string, yol: string): Promise<boolean> => {
   if (this.book?.id === kitapId && this.topic?.klasor === yol && this.servis.sayfaIsiDosyalari.size) return true;
   return (await islerKesin()).some(is => is.kitapId === kitapId && is.konu === yol);
 };
-  private odakla = (): void => { this.yonetici.odakla(this.s.ad); };
+  private odakla = (): void => {
+    this.yonetici.odakla(this.s.ad);
+    if (this.s.yanYana() && this.open) this.showPageNumber();
+  };
 
   constructor(kok: Document | HTMLElement, readonly s: TarafSecenek, private readonly servis: OkuyucuServis) {
     this.dom = okuyucuDom(kok, s.sonek);

@@ -37,7 +37,8 @@ async function fresh(browser, w, h, lang = 'tr', lock = true, motion = 'reduce',
     page.on('console', m => {
       if (m.type() !== 'error') return;
       const location = m.location()?.url ?? '', e = { text: m.text(), location };
-      if (/^Failed to load resource: net::ERR_FAILED$/.test(e.text) && location && new URL(location).origin !== ORIGIN) external.push(e);
+      if (location && new URL(location).origin !== ORIGIN && (/^Failed to load resource: net::ERR_FAILED$/.test(e.text)
+        || (/^Failed to load resource: net::ERR_NETWORK_ACCESS_DENIED$/.test(e.text) && FONT_HOST.test(new URL(location).origin)))) external.push(e);
       else errors.push(e);
     });
     page.on('pageerror', e => errors.push({ text: String(e) }));
@@ -449,7 +450,8 @@ async function main() {
         const newId = await page.locator('.ik-panel-row').first().getAttribute('data-id');
         await page.locator('.ik-panel-row').first().click();
         rec.listeSecimi = await page.evaluate(() => window.__ikiKitap.durum());
-        assert(rec.listeSecimi.panel.sonSecim.id === newId && rec.listeSecimi.panel.sonSecim.kaynak === 'liste' && !rec.listeSecimi.acik && rec.listeSecimi.panel.acik, 'Liste seçimi B açtı');
+        assert(rec.listeSecimi.panel.sonSecim.id === newId && rec.listeSecimi.panel.sonSecim.kaynak === 'liste' && rec.listeSecimi.acik && !rec.listeSecimi.panel.acik, 'Liste seçimi B açmadı');
+        await page.locator('#rCloseB').click(); await open(page); await page.locator('.ik-arrivals').click();
         await back(page); rec.canli = [];
         let rows = fixture.shelves.length, arrivals = initial.yeniSayisi;
         for (const [name, arg] of [['rafa', undefined], ['raftan', newId], ['rafEkle', undefined], ['rafSil', rows], ['aksam', true], ['aksam', false]]) {
@@ -498,7 +500,8 @@ async function main() {
         await page.waitForFunction(() => window.__ikiKitap.durum().panel.raf === 1);
         const id = await page.locator('.ik-sirt').first().getAttribute('data-id'); await page.locator('.ik-sirt').first().focus(); await page.keyboard.press('Enter');
         rec.secim = await page.evaluate(() => window.__ikiKitap.durum());
-        assert(rec.secim.panel.sonSecim.id === id && rec.secim.panel.sonSecim.kaynak === 'sirt' && rec.secim.panel.acik && !rec.secim.acik, 'Seçim B açtı/panel kapandı');
+        assert(rec.secim.panel.sonSecim.id === id && rec.secim.panel.sonSecim.kaynak === 'sirt' && !rec.secim.panel.acik && rec.secim.acik, 'Seçim B açmadı/panel kapanmadı');
+        await page.locator('#rCloseB').click(); await open(page); await shelf(page, 1);
         await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowLeft');
         await page.keyboard.press('Escape'); assert((await state(page)).mod === 'genel', 'Esc genel');
         assert(await page.locator('.ik-raf[data-raf="1"]').evaluate(e => e === document.activeElement), 'Esc sonrası raf odağı');
