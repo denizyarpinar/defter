@@ -1,4 +1,5 @@
 import { drivePdfApi } from '../drive/pdfYazici';
+import { yazimDinle, type YazimDurumu } from '../drive/yazimSirasi';
 import { rememberedUser } from '../drive/auth';
 import type { DriveLocation } from '../drive/driveLibrary';
 import type { BekleyenFoto, YeniKayitGirdisi } from '../defter/bekleyenFotoKayit';
@@ -60,6 +61,10 @@ export interface OkuyucuOlaylari {
   sayfalarDegisti: { id: string; surum?: string; taraf?: 'a' | 'b' }; // pages were added at the end of a file
   kalemDegisti: { id: string; taraf?: 'a' | 'b' };                // a file's strokes changed
   kayitDurumu: UploadStatus;                                  // the uploader's status
+  // D2-0 (slice 2): one step of a kitap.json / kitaplik.json write through drive/yazimSirasi.ts (file, waiting in
+  // the queue, try, result). Told by the queue's body (D2-1 P1), shown by ?olcum=1's "Yazım" tab (D2-2 P6).
+  // Today nobody tells it, so nothing is emitted.
+  yazimDurumu: YazimDurumu;
 }
 type Dinleyici<K extends keyof OkuyucuOlaylari> = (v: OkuyucuOlaylari[K]) => void;
 
@@ -283,6 +288,8 @@ export class OkuyucuServis {
     addEventListener('pagehide', () => { void this.saver.flush(); });   // no upload here (task 4.8b)
     addEventListener('online', () => { o.cevrimici(); });
     addEventListener('online', () => { o.sayfaIsleri(); });
+    // D2-0: the write queue's steps become the `yazimDurumu` event (no DOM listener; nothing tells a step yet)
+    yazimDinle(d => this.yay('yazimDurumu', d));
   }
 
   abone<K extends keyof OkuyucuOlaylari>(ad: K, f: Dinleyici<K>): () => void {

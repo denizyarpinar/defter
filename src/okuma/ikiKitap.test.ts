@@ -3,8 +3,14 @@ import { transformWithOxc } from 'vite';
 import { PDFDocument } from 'pdf-lib';
 import readerSource from './OkuyucuTaraf.ts?raw';
 import { IkiKitapKabugu, gizliTut, ikiKitapAcik, ikiKitapDuzeni, ikiKitapSifirla, kilitOku, yakinlastirmayiKapat, type KabukTarafi, type Olcu } from './ikiKitap';
+import { B_KAPALI, bKapali } from './ikiKitapBayrak';
+import okuyucuSource from './Okuyucu.ts?raw';
+import { ortaCizgiKur } from './ortaCizgi';
+import { ikinciTaraftaAc } from './ikinciTaraftaAc';
+import { cizimKilidi, cizimKilidiYap } from './cizimKilidi';
+import { yazimBildir, yazimDinle, yazimSirasi } from '../drive/yazimSirasi';
 import { OkuyucuServis } from './okuyucuServis';
-import { OkuyucuYonetici, type YonetilenTaraf } from './okuyucuYonetici';
+import { OkuyucuYonetici, type TarafKapali, type YonetilenTaraf } from './okuyucuYonetici';
 import { ZoomController, type ZoomHost } from './zoomKontrol';
 
 afterEach(() => { ikiKitapSifirla(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -202,9 +208,9 @@ it("B opened and closed while A has a dirty pen file: the file stays in the mode
   expect(s.penFileNames.get('dosya@v1')).toBe('ders.pdf');
 });
 
-// ---- B's limits (kisitli) ----
+// ---- B's limits (slice 1: kisitli; D2-0: kapali.*, from ikiKitapBayrak.ts) ----
 
-describe('B (kisitli)', () => {
+describe('B (kapali)', () => {
   it('the 8 buttons stay hidden whatever the side sets after a topic / material change', () => {
     const ad = ['oPenBtnB', 'oAraBtnB', 'oFotoB', 'oDosyaB', 'oOkuB', 'oSayfaEkleB', 'oCopB', 'oTocEditB'];
     const dugmeler = ad.map(id => oge(id) as unknown as HTMLElement);
@@ -215,7 +221,7 @@ describe('B (kisitli)', () => {
     gizliTut(null);   // a missing element: nothing
   });
 
-  async function keydown(kisitli: boolean) {
+  async function keydown(kapali?: Readonly<TarafKapali>) {
     const compiled = await transformWithOxc(readerSource, 'OkuyucuTaraf.ts');
     const decl = compiled.code.match(/^\tkeydown = [\s\S]*?^\t\};/m)?.[0];
     expect(decl).toBeDefined();
@@ -223,27 +229,27 @@ describe('B (kisitli)', () => {
     const taraf = new Function('typing', `return new class { open = true; konusuz = false; bosDurum = null; penOn = true; mode = 'pdf'; ${decl} };`)(() => false) as
       { keydown(e: Partial<KeyboardEvent>): void };
     const ac = vi.fn(), undoRedo = vi.fn();
-    Object.assign(taraf, { s: { kisitli }, arama: { ac, acik: false }, undoRedo });
+    Object.assign(taraf, { s: { kapali }, arama: { ac, acik: false }, undoRedo });
     const tus = (key: string) => ({ key, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault: vi.fn(), stopPropagation: vi.fn() });
     return { taraf, ac, undoRedo, tus };
   }
 
   it('Ctrl+F opens no search in B (the browser box stays shut); A opens it as before', async () => {
-    const b = await keydown(true);
+    const b = await keydown(B_KAPALI);
     const e = b.tus('f');
     b.taraf.keydown(e);
     expect(b.ac).not.toHaveBeenCalled();
     expect(e.preventDefault).toHaveBeenCalled();
-    const a = await keydown(false);
+    const a = await keydown();
     a.taraf.keydown(a.tus('f'));
     expect(a.ac).toHaveBeenCalledTimes(1);
   });
 
   it("the pen's undo key does nothing in B; in A as before", async () => {
-    const b = await keydown(true);
+    const b = await keydown(B_KAPALI);
     b.taraf.keydown(b.tus('z'));
     expect(b.undoRedo).not.toHaveBeenCalled();
-    const a = await keydown(false);
+    const a = await keydown();
     a.taraf.keydown(a.tus('z'));
     expect(a.undoRedo).toHaveBeenCalledExactlyOnceWith(false);
   });
@@ -285,5 +291,135 @@ describe('B (kisitli)', () => {
     expect(z.z).toBe(3);
     expect(host.pdfZoom).toHaveBeenCalledTimes(1);
     z.reset();
+  });
+});
+
+// ---- D2-0: slice 2's contract. B is as in slice 1; the hooks are empty ----
+
+describe('D2-0: kapali.* is slice 1 kisitli, feature by feature', () => {
+  const SEKIZ = ['penBtn', 'araBtn', 'foto', 'dosya', 'oku', 'sayfaEkle', 'cop', 'tocEdit'];
+  // initOkuyucu's block, run as written (plain JS) on stand-in buttons: which ones gizliTut gets, in order
+  function gizliListesi(kapali?: Readonly<TarafKapali>): string[] {
+    const blok = readerSource.match(/^  const kapali = this\.s\.kapali;\r?\n[\s\S]*?^    for \(const b of gizli\) gizliTut\(b\);\r?\n  \}/m)?.[0];
+    expect(blok).toBeDefined();
+    const dom = Object.fromEntries(SEKIZ.map(id => [id, { id }]));
+    const gizli: string[] = [];
+    new Function('gizliTut', blok!).call({ s: { kapali }, dom }, (b: { id: string } | null) => { if (b) gizli.push(b.id); });
+    return gizli;
+  }
+
+  it("B_KAPALI hides slice 1's 8 buttons in the same order; A (no kapali) hides none", () => {
+    expect(gizliListesi(B_KAPALI)).toEqual(SEKIZ);
+    expect(gizliListesi()).toEqual([]);
+  });
+
+  it('each feature hides only its own buttons (a part turning one on in its test)', () => {
+    expect(gizliListesi(bKapali({ kalem: false }))).toEqual(SEKIZ.filter(x => x !== 'penBtn'));
+    expect(gizliListesi(bKapali({ arama: false }))).toEqual(SEKIZ.filter(x => x !== 'araBtn'));
+    expect(gizliListesi(bKapali({ driveYaz: false }))).toEqual(['penBtn', 'araBtn']);
+    expect(gizliListesi(bKapali({ yakinlasma: false }))).toEqual(SEKIZ);
+    expect(gizliListesi(bKapali({ kalem: false, arama: false, yakinlasma: false, driveYaz: false }))).toEqual([]);
+  });
+
+  async function keydown(kapali?: Readonly<TarafKapali>) {
+    const compiled = await transformWithOxc(readerSource, 'OkuyucuTaraf.ts');
+    const decl = compiled.code.match(/^\tkeydown = [\s\S]*?^\t\};/m)?.[0];
+    vi.stubGlobal('document', { getElementById: () => null });
+    const taraf = new Function('typing', `return new class { open = true; konusuz = false; bosDurum = null; penOn = true; mode = 'pdf'; ${decl} };`)(() => false) as
+      { keydown(e: Partial<KeyboardEvent>): void };
+    const ac = vi.fn(), undoRedo = vi.fn();
+    Object.assign(taraf, { s: { kapali }, arama: { ac, acik: false }, undoRedo });
+    const tus = (key: string) => ({ key, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+    taraf.keydown(tus('f'));
+    taraf.keydown(tus('z'));
+    return { arama: ac.mock.calls.length, geriAl: undoRedo.mock.calls.length };
+  }
+
+  it('Ctrl+F follows kapali.arama, Ctrl+Z kapali.kalem', async () => {
+    expect(await keydown(B_KAPALI)).toEqual({ arama: 0, geriAl: 0 });
+    expect(await keydown(bKapali({ arama: false }))).toEqual({ arama: 1, geriAl: 0 });
+    expect(await keydown(bKapali({ kalem: false }))).toEqual({ arama: 0, geriAl: 1 });
+    expect(await keydown()).toEqual({ arama: 1, geriAl: 1 });
+  });
+
+  it('the pen and zoom gates read kapali.*; no kisitli is left; B is built from the flag', () => {
+    expect(readerSource).not.toMatch(/kisitli/);
+    expect(readerSource).toMatch(/if \(on === this\.penOn \|\| \(on && this\.s\.kapali\?\.kalem\)\) return;/);
+    expect(readerSource).toMatch(/if \(this\.s\.kapali\?\.yakinlasma\) yakinlastirmayiKapat\(this\.zoom\);/);
+    expect(readerSource).toMatch(/if \(import\.meta\.env\.DEV && this\.s\.ad === 'a'\) \{/);   // the dev hooks: A's only, as before
+    expect(okuyucuSource).not.toMatch(/kisitli/);
+    expect(okuyucuSource).toMatch(/ad: 'b', [^\n]*kapali: B_KAPALI, boyuttaYakiniKoru: !B_KAPALI\.yakinlasma \}/);
+    expect(okuyucuSource).toMatch(/kabuk\.bagla\(\);\r?\n[^\n]*\r?\n  ortaCizgiKur\(kabuk, yonetici\);/);
+    expect(okuyucuSource).toMatch(/return kilit && ikinciBaglam \? ikinciTarafaDevret\(ikinciBaglam, hedef\) : Promise\.resolve\(false\);/);
+  });
+});
+
+describe('D2-0: the empty hooks', () => {
+  // anything read or written on these is recorded
+  function izle(ad: string, erisim: string[]): object {
+    return new Proxy({}, {
+      get: (_t, k) => { erisim.push(`${ad}.${String(k)}`); return undefined; },
+      set: (_t, k) => { erisim.push(`${ad}.${String(k)}=`); return true; },
+      has: (_t, k) => { erisim.push(`${ad} has ${String(k)}`); return false; },
+    });
+  }
+
+  it('ortaCizgiKur touches neither the DOM nor the shell / manager; its undo does nothing', () => {
+    const erisim: string[] = [];
+    vi.stubGlobal('document', izle('document', erisim));
+    vi.stubGlobal('window', izle('window', erisim));
+    const birak = ortaCizgiKur(izle('kabuk', erisim) as never, izle('yonetici', erisim) as never);
+    expect(typeof birak).toBe('function');
+    birak();
+    expect(erisim).toEqual([]);
+  });
+
+  it('ikinciTaraftaAc says false for both sides and touches nothing', async () => {
+    const erisim: string[] = [];
+    vi.stubGlobal('document', izle('document', erisim));
+    const kitap = { id: 'k', title: 'K' } as never;
+    await expect(ikinciTaraftaAc(izle('baglam', erisim) as never, { taraf: 'sag', kitap, klasor: 'f', konu: { unit: 0, topic: 1 }, metin: 'q' })).resolves.toBe(false);
+    await expect(ikinciTaraftaAc(izle('baglam', erisim) as never, { taraf: 'sol', kitap, klasor: null })).resolves.toBe(false);
+    expect(erisim).toEqual([]);
+  });
+
+  it('cizimKilidi is always free: both sides may draw at once, nobody owns it', () => {
+    for (const k of [cizimKilidi, cizimKilidiYap()]) {
+      expect(k.al('a', 1)).toBe(true);
+      expect(k.sahibi).toBeNull();
+      expect(k.serbest('b')).toBe(true);
+      expect(k.al('b', 2)).toBe(true);
+      expect(k.serbest('a')).toBe(true);
+      k.birak('a', 1); k.birak('b');
+      expect(k.sahibi).toBeNull();
+    }
+  });
+
+  it('yazimSirasi runs the job at once and gives back its own promise; no queue; tells nothing', async () => {
+    const duyulan = vi.fn();
+    const birak = yazimDinle(duyulan);
+    const p = Promise.resolve(7);
+    const is = vi.fn(() => p);
+    expect(yazimSirasi('dosya', is, { ad: 'k/kitap.json' })).toBe(p);
+    expect(is).toHaveBeenCalledTimes(1);   // at once, not after a tick
+    // two jobs of the same file overlap (today's behaviour; D2-1 P1 puts them in a row)
+    let bitir!: () => void;
+    const uzun = new Promise<void>(r => { bitir = r; });
+    const sira: string[] = [];
+    const a = yazimSirasi('dosya', async () => { sira.push('a+'); await uzun; sira.push('a-'); });
+    await yazimSirasi('dosya', async () => { sira.push('b'); });
+    expect(sira).toEqual(['a+', 'b']);
+    bitir(); await a;
+    expect(sira).toEqual(['a+', 'b', 'a-']);
+    const hata = new Error('drive');
+    await expect(yazimSirasi('dosya', () => Promise.reject(hata))).rejects.toBe(hata);
+    expect(duyulan).not.toHaveBeenCalled();
+    // the listeners (P1 tells, P6 listens)
+    const d = { dosya: 'dosya', asama: 'bitti' as const, sonuc: 'yazildi' as const, zaman: 1 };
+    yazimBildir(d);
+    expect(duyulan).toHaveBeenCalledExactlyOnceWith(d);
+    birak();
+    yazimBildir(d);
+    expect(duyulan).toHaveBeenCalledTimes(1);
   });
 });

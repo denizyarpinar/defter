@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { PenToolbar } from '../kalem/kalemCubugu';
 import { OkuyucuServis, type OkuyucuServisKancalari } from './okuyucuServis';
-import { OkuyucuYonetici, type YonetilenTaraf } from './okuyucuYonetici';
+import { OkuyucuYonetici, type TarafKapali, type YonetilenTaraf } from './okuyucuYonetici';
+import { B_KAPALI, bKapali } from './ikiKitapBayrak';
+import { yazimBildir, type YazimDurumu } from '../drive/yazimSirasi';
 import { TemizDugme } from '../ui/temizDugme';
 import { SayfaEkleBalon } from '../ui/sayfaEkleBalon';
 
@@ -311,4 +313,43 @@ it('D1-1 d: a closed other side gets no resize; the focused side always does (as
   a.open = false;
   m.resize();
   expect(sira).toEqual(['b']);
+});
+
+// ---- D2-0: B's limits feature by feature (TarafKapali), the flag, the write-queue event ----
+
+it("D2-0 KARAR 6: the flag keeps everything off in B (slice 1's kisitli: true); frozen, one place", () => {
+  const hepsi: TarafKapali = { kalem: true, arama: true, yakinlasma: true, driveYaz: true };
+  expect(B_KAPALI).toEqual(hepsi);
+  expect(Object.keys(B_KAPALI).sort()).toEqual(['arama', 'driveYaz', 'kalem', 'yakinlasma']);
+  expect(Object.isFrozen(B_KAPALI)).toBe(true);
+  expect(() => { (B_KAPALI as TarafKapali).kalem = false; }).toThrow();
+  expect(B_KAPALI.kalem).toBe(true);
+});
+
+it('D2-0: bKapali() is the flag; a part turns one feature on in its test without touching the flag', () => {
+  expect(bKapali()).toEqual(B_KAPALI);
+  expect(bKapali()).not.toBe(B_KAPALI);
+  expect(Object.isFrozen(bKapali())).toBe(true);
+  expect(bKapali({ yakinlasma: false })).toEqual({ kalem: true, arama: true, yakinlasma: false, driveYaz: true });
+  expect(bKapali({ kalem: false, arama: false })).toEqual({ kalem: false, arama: false, yakinlasma: true, driveYaz: true });
+  expect(B_KAPALI).toEqual({ kalem: true, arama: true, yakinlasma: true, driveYaz: true });
+});
+
+it('D2-0: the write queue\'s steps reach the service as `yazimDurumu` once its page listeners are bound (nobody tells one yet)', () => {
+  const kayit: string[] = [];
+  vi.stubGlobal('document', { addEventListener: (t: string) => kayit.push(`document:${t}`), visibilityState: 'visible' });
+  vi.stubGlobal('addEventListener', (t: string) => kayit.push(`window:${t}`));
+  const s = new OkuyucuServis();
+  const duyulan = vi.fn();
+  s.abone('yazimDurumu', duyulan);
+  const d: YazimDurumu = { dosya: 'kitapJson', ad: 'k/kitap.json', asama: 'bitti', deneme: 1, sonuc: 'yazildi', sure: 12, zaman: 5 };
+  yazimBildir(d);
+  expect(duyulan).not.toHaveBeenCalled();   // not bound yet
+  const o = { cevrimici: vi.fn(), sayfaIsleri: vi.fn() };
+  s.dinleyicileriBagla(o);
+  s.dinleyicileriBagla(o);   // once
+  // the same DOM listeners as before: no new one for the queue
+  expect(kayit).toEqual(['document:visibilitychange', 'window:pagehide', 'window:online', 'window:online']);
+  yazimBildir(d);
+  expect(duyulan).toHaveBeenCalledExactlyOnceWith(d);
 });

@@ -4,6 +4,10 @@ import { OkuyucuServis } from './okuyucuServis';
 import { OkuyucuYonetici } from './okuyucuYonetici';
 // D1-1: after the reader, so the modules load in the order of before (IcindekilerKitabi comes through OkuyucuTaraf)
 import { aBoyutu, ikiKitapAcik, ikiKitapKilidi, IkiKitapKabugu, kutu } from './ikiKitap';
+// D2-0: slice 2's contract (B's limits from the flag; the line between the books; opening beside from the search)
+import { B_KAPALI } from './ikiKitapBayrak';
+import { ortaCizgiKur } from './ortaCizgi';
+import { ikinciTaraftaAc as ikinciTarafaDevret, type IkinciTarafBaglami, type IkinciTarafHedefi } from './ikinciTaraftaAc';
 import { IcindekilerKitabi, type ReaderContext } from '../ui/IcindekilerKitabi';
 import type { Book } from '../model/types';
 import { markOpened } from './okumaDurumu';
@@ -30,6 +34,13 @@ export function ikiKitapSahneBagla(scene: Pick<RoomScene, 'kitaplikGoruntusu' | 
 }
 export function ikiKitapPaneliKapat(): void { if (kilit) panel?.close(); }
 
+// D2-0 binding point (b): a library-search result on the second side ('sag') or instead of A ('sol').
+// The body is ikinciTaraftaAc.ts (D2-1 P3). Without ?ikiKitap=1: false at once (nothing is built).
+let ikinciBaglam: IkinciTarafBaglami | null = null;
+export function ikinciTaraftaAc(hedef: IkinciTarafHedefi): Promise<boolean> {
+  return kilit && ikinciBaglam ? ikinciTarafaDevret(ikinciBaglam, hedef) : Promise.resolve(false);
+}
+
 function ikiKitapKur(yer: () => DriveLocation | null): void {
   let contents: IcindekilerKitabi;
   let selected: SelectedBook | null = null;
@@ -37,7 +48,8 @@ function ikiKitapKur(yer: () => DriveLocation | null): void {
     belge: document, yonetici, yer,
     kur: kok => {
       const boyut = kutu(() => document.getElementById('readerB'));
-      const b = new OkuyucuTaraf(kok, { ad: 'b', sonek: 'B', kalemTercihAnahtari: 'defter.kalem.b', boyut, yanYana: () => true, kisitli: true }, servis);
+      // D2-0 binding point (c): B's limits from the flag (ikiKitapBayrak.ts); with zoom on, B keeps its zoom on a resize like A
+      const b = new OkuyucuTaraf(kok, { ad: 'b', sonek: 'B', kalemTercihAnahtari: 'defter.kalem.b', boyut, yanYana: () => true, kapali: B_KAPALI, boyuttaYakiniKoru: !B_KAPALI.yakinlasma }, servis);
       b.yonetici = yonetici;
       contents = new IcindekilerKitabi(kok, { sonek: 'B', boyut });
       contents.initReader(kabuk.gizle, (unit, topic, resume) => {
@@ -51,6 +63,9 @@ function ikiKitapKur(yer: () => DriveLocation | null): void {
     },
   });
   kabuk.bagla();
+  // D2-0 binding point (a): the line between the two books (ortaCizgi.ts, D2-1 P2); today it adds nothing
+  ortaCizgiKur(kabuk, yonetici);
+  ikinciBaglam = { kabuk, a, yonetici, icindekiler: () => contents, secildi: s => { selected = s; }, paneliKapat: ikiKitapPaneliKapat };
   yonetici.ikinciyiKapat = () => { if (!kabuk.acik) return false; kabuk.gizle(); return true; };
   yonetici.anaKapanacak = kabuk.gizle;
   yonetici.bIcindekilerTus = e => {

@@ -1133,6 +1133,15 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 .ap-rozet { flex: none; padding: 1px 7px; border-radius: 8px; background: rgba(255, 255, 255, .1); font-size: 11.5px; line-height: 18px; white-space: nowrap }
 .ap-rozet.cozum { background: rgba(214, 160, 70, .3) }
 .ap-rozet.disi { background: none; border: 1px solid rgba(255, 255, 255, .25) }
+/* Two books, slice 2 (D2-0; used by D2-1 P3, only with ?ikiKitap=1 and a book open): a result's two buttons
+   "Sağda aç" / "Solda aç" (top / bottom: "Altta aç" / "Üstte aç"). Markup: <span class="ap-yan" role="group">
+   <button>…</button><button>…</button></span>, in the row's .ap-alt line or as the row's last child: right-aligned,
+   on the next line when there is no room. Each button ≥ 44 × 44 px, like .ap-tekrar. */
+.ap-yan { flex: none; display: flex; gap: 6px; margin-left: auto }
+.ap-yan > button { flex: none; min-width: 44px; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .3);
+  background: none; color: #f5ecdf; font: 600 13px var(--ui); white-space: nowrap; cursor: pointer }
+.ap-yan > button:hover { background: rgba(255, 255, 255, .08) }
+.ap-yan > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 @media (max-width: 640px) {
   .arabtn { padding: 7px 9px }
   .arabtn span { display: none }

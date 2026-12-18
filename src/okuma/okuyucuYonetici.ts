@@ -1,13 +1,24 @@
 import type { OkuyucuServis } from './okuyucuServis';
 
+// D2-0 (slice 2, KARAR 6): a side's limits, feature by feature (was one `kisitli` flag in slice 1).
+// true = the feature is off on that side. B takes its values from ikiKitapBayrak.ts (all true today = slice 1);
+// A has none (nothing off). Each part writes its feature while the flag is still off and turns it on in its tests;
+// the merging Claude turns the flag on.
+export interface TarafKapali {
+  kalem: boolean;       // the pen button, pen mode, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y (D2-2 P5)
+  arama: boolean;       // the reader's search button and Ctrl/Cmd+F (D2-2 P5)
+  yakinlasma: boolean;  // zoom: the side stays at 100 % (D2-1 P4)
+  driveYaz: boolean;    // the Drive-writing buttons: photo, file, read handwriting, add page, trash, contents edit (D2-2 P6)
+}
+
 export interface TarafSecenek {
   ad: 'a' | 'b';
   sonek: '' | 'B';
   kalemTercihAnahtari: 'defter.kalem' | 'defter.kalem.b';
   boyut(): { w: number; h: number };
   yanYana(): boolean;
-  // D1-1, B only: pen, search, zoom and the Drive-writing buttons stay hidden / off (K131); A: absent
-  kisitli?: boolean;
+  // D2-0, B only (K131): what stays hidden / off; A: absent
+  kapali?: Readonly<TarafKapali>;
   boyuttaYakiniKoru?: boolean;
 }
 

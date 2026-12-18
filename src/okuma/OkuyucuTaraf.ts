@@ -206,13 +206,13 @@ sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
     // task 6.4e-3: so has the handwriting panel's correction box
     if (!this.open || document.getElementById('fotoPanel') || document.getElementById('dosyaPanel') || document.getElementById('copOnay') || document.getElementById('ocrDuzelt') || document.getElementById('ikPanel')) return;
     // task 6.3c: Ctrl/Cmd+F opens our search box (not the browser's)
-    // D1-1: B (kisitli) has no search in slice 1: the key does nothing there (the browser's box stays shut too)
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (!this.s.kisitli && !this.konusuz && !this.bosDurum) this.arama.ac(); return; }
+    // D1-1 / D2-0: with kapali.arama (B today) the key does nothing there (the browser's box stays shut too)
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (!this.s.kapali?.arama && !this.konusuz && !this.bosDurum) this.arama.ac(); return; }
     // The editor's document capture handler cancels the drag; leave its panel open.
     if (e.key === 'Escape' && this.duzenleyici?.surukleniyor) return;
     if (e.key === 'Escape') { e.stopPropagation(); if (this.toolbar?.closePopover() || this.temizDugme?.balonKapat() || this.sayfaEkleBalon?.balonKapat()) return; if (this.tocOpen) this.closeToc(); else if (this.arama.acik) this.arama.kapat(); else if (!this.yonetici.ikinciyiKapat?.()) this.closeOkuyucu(); return; }
     // pen mode: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z and Ctrl+Y redo (not while typing somewhere)
-    if (!this.s.kisitli && this.penOn && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e.target)) {
+    if (!this.s.kapali?.kalem && this.penOn && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e.target)) {
       const k = e.key.toLowerCase();
       if (k === 'z' || (k === 'y' && e.ctrlKey && !e.shiftKey)) {
         e.preventDefault();
@@ -408,14 +408,17 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
   this.driveLocation = yer;
   this.dom.okuyucu.addEventListener('pointerdown', this.odakla, { signal: this.dinleyiciler.signal, capture: true, passive: true });
   this.photoBox = new FotoDurumKutusu(this.dom.bar);
-  // D1-1 (K131): in B the pen, search and the Drive-writing buttons stay hidden; nothing of B's own sets them visible
-  if (this.s.kisitli) {
+  // D1-1 (K131) / D2-0: in B the pen, search and the Drive-writing buttons stay hidden, each by its kapali.* feature;
+  // nothing of B's own sets them visible. The order of before: pen, search, photo, file, read, add page, trash, contents edit.
+  const kapali = this.s.kapali;
+  if (kapali) {
     const d = this.dom;
-    for (const b of [d.penBtn, d.araBtn, d.foto, d.dosya, d.oku, d.sayfaEkle, d.cop, d.tocEdit]) gizliTut(b);
+    const gizli = [kapali.kalem ? d.penBtn : null, kapali.arama ? d.araBtn : null, ...(kapali.driveYaz ? [d.foto, d.dosya, d.oku, d.sayfaEkle, d.cop, d.tocEdit] : [])];
+    for (const b of gizli) gizliTut(b);
   }
   // task 4.8c, development only (not in the build): window.defterSurumler() lists the open PDF's revisions
   // (D1-1: A's only; B doesn't take the page's dev hooks over)
-  if (import.meta.env.DEV && !this.s.kisitli) {
+  if (import.meta.env.DEV && this.s.ad === 'a') {
     void import('../drive/surumler').then(m => m.installRevisionHelper(() => {
       if (!this.open || !this.pages.length) return null;
       const p = this.pages[this.focusPage()];
@@ -578,7 +581,7 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     penBlocksGestures: () => this.pen.blocksGestures(),
     fingerPan: () => this.penOn && this.pen.penMode && this.mode === 'pdf',
   });
-  if (this.s.kisitli) yakinlastirmayiKapat(this.zoom);   // D1-1: B stays at 100 % (no detail canvases)
+  if (this.s.kapali?.yakinlasma) yakinlastirmayiKapat(this.zoom);   // D1-1 / D2-0: B stays at 100 % (no detail canvases)
 
   // Task 4.6: pen button, tool bar, live drawing
   this.toolbar = new PenToolbar(this.dom.tools, {
@@ -3019,7 +3022,7 @@ parmakSinifi = (): void => {
 };
 
 setPen = (on: boolean): void => {
-  if (on === this.penOn || (on && this.s.kisitli)) return;   // D1-1: no pen in B
+  if (on === this.penOn || (on && this.s.kapali?.kalem)) return;   // D1-1 / D2-0: no pen with kapali.kalem (B today)
   if (on && !this.pages.some(p => pageKind(p) === 'pdf')) { toast(dilT('okuyucu.kalemPdfYok')); return; }
   if (on && this.ekGosteriliyor()) { toast(dilT('ek.saltOkunur')); return; }   // task 6.EK-2
   const listTop = this.dom.scroll.getBoundingClientRect().top;
