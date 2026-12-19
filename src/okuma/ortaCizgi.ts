@@ -41,6 +41,8 @@ export interface OrtaCizgiSecenek {
   gozlemci?: typeof MutationObserver;
 }
 
+const TIK_MS = 300;       // the pill's "click" on a double tap (styles.css ik-hap-tik)
+
 const CIFT_MS = 350;      // two taps within this are a double tap
 const CIFT_PX = 24;       // … and this close to each other
 const OYNAMA_PX = 4;      // below this a press is a tap, not a drag
@@ -64,16 +66,26 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
   kok.setAttribute('aria-label', t('iki.cizgi.etiket'));
   kok.setAttribute('aria-valuemin', '30');
   kok.setAttribute('aria-valuemax', '70');
-  // a thin strip along the line and a grip in its middle (≥ 44 px to tap); the element itself lets presses through
+  // a thin strip along the line and a grip in its middle (≥ 44 px to tap); the element itself lets presses through.
+  // The grip is drawn as a pill (its ::before); the box inside it carries only the pill's ‹ › (styles.css)
   const serit = belge.createElement('span'); serit.className = 'ik-cizgi-serit';
   const tutamak = belge.createElement('span'); tutamak.className = 'ik-cizgi-tutamak';
-  serit.setAttribute('aria-hidden', 'true'); tutamak.setAttribute('aria-hidden', 'true');
+  const hap = belge.createElement('span'); hap.className = 'ik-cizgi-hap';
+  serit.setAttribute('aria-hidden', 'true'); tutamak.setAttribute('aria-hidden', 'true'); hap.setAttribute('aria-hidden', 'true');
+  tutamak.append(hap);
   kok.append(serit, tutamak);
   app.append(kok);
 
   let suruk: Surukleme | null = null;
   let sonDokunus: { t: number; x: number; y: number } | null = null;
   let boyutSayisi = 0;   // resizes seen (every yonetici.resize reaches its subscribers): the dev hook's count
+  let tikSaati: ReturnType<typeof setTimeout> | undefined;
+  // data-tik="1" for a moment on a double tap: the pill's short "click"
+  const tikla = (): void => {
+    clearTimeout(tikSaati);
+    kok.setAttribute('data-tik', '1');
+    tikSaati = setTimeout(() => kok.setAttribute('data-tik', '0'), TIK_MS);
+  };
 
   const yerlesim = (): IkiKitapDuzeni | null => (kabuk.acik ? (kabuk.yerlesim !== undefined ? kabuk.yerlesim : kabuk.duzen()) : null);
   const takas = (): boolean => kabuk.takasli ?? false;
@@ -177,6 +189,7 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
     if (onceki && an - onceki.t <= CIFT_MS && Math.hypot(e.clientX - onceki.x, e.clientY - onceki.y) <= CIFT_PX) {
       sonDokunus = null;
       degistir(ORAN_ESIT);
+      tikla();
     } else sonDokunus = { t: an, x: e.clientX, y: e.clientY };
   };
 
@@ -227,6 +240,7 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
 
   return () => {
     surukBitir(false);
+    clearTimeout(tikSaati);
     boyutBirak();
     takasGozu?.disconnect();
     pencere.removeEventListener('keydown', tus, true);

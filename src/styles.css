@@ -810,16 +810,23 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 @keyframes ik-a-ust { from { transform: scaleY(calc(1 / var(--ik-kutu, .5))) } to { transform: scaleY(1) } }
 @keyframes ik-b-ac { from { opacity: 0; transform: translateX(24px) } to { opacity: 1; transform: translateX(0) } }
 @media (prefers-reduced-motion: reduce) { #app.ik-acilis :is(#reader, #readerB) { animation-duration: 0s } }
-/* the thin line on B's inner edge (mockup .ik-cizgi, Klasik colours), over B's own padding, under no button */
-#app:is(.ik-yan, .ik-ust) #readerB::before { content: ''; position: absolute; z-index: 30; pointer-events: none }
-#app.ik-yan #readerB::before { top: 0; bottom: 0; left: 0; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
-#app.ik-ust #readerB::before { left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
-#app.ik-yan.ik-takas #readerB::before { left: auto; right: 0 }
-#app.ik-ust.ik-takas #readerB::before { top: auto; bottom: 0 }
-#app.ik-suruk #readerB::before { display: none }   /* while dragging the line is drawn where it is (.ik-cizgi::after) */
-/* D2-1 P2: the line between the books (ortaCizgi.ts; role="separator", focusable). The element is 44 px across and
-   lets presses through; a 10 px strip over B's own edge line and the grip in the middle (44 x 96) take them.
-   Shown only with B (hidden attribute), not while B opens. */
+/* the 6 px line (mockup .ik-cizgi, Klasik colours), centred on the split: each half draws its own 3 px on its inner
+   edge, under no button. No pixel of the line lies over the other half, so a half's pixels never change because of
+   it (e.g. while the other side's contents drawer moves). While B opens only B draws it, 6 px (A is scaling, the line
+   element is hidden); while dragging the line element draws it where it is (.ik-cizgi::after) */
+#app:is(.ik-yan, .ik-ust) :is(#reader, #readerB)::before { content: ''; position: absolute; z-index: 30; pointer-events: none }
+#app.ik-yan :is(#reader, #readerB)::before { top: 0; bottom: 0; width: 3px }
+#app.ik-ust :is(#reader, #readerB)::before { left: 0; right: 0; height: 3px }
+#app.ik-yan :is(#reader, #readerB):not(#readerB)::before, #app.ik-yan.ik-takas #readerB::before { left: auto; right: 0; background: linear-gradient(to left, #2a1f17 10%, rgba(0, 0, 0, .55)) }
+#app.ik-yan #readerB::before, #app.ik-yan.ik-takas :is(#reader, #readerB):not(#readerB)::before { left: 0; right: auto; background: linear-gradient(to right, #2a1f17 10%, rgba(0, 0, 0, .55)) }
+#app.ik-ust :is(#reader, #readerB):not(#readerB)::before, #app.ik-ust.ik-takas #readerB::before { top: auto; bottom: 0; background: linear-gradient(to top, #2a1f17 10%, rgba(0, 0, 0, .55)) }
+#app.ik-ust #readerB::before, #app.ik-ust.ik-takas :is(#reader, #readerB):not(#readerB)::before { top: 0; bottom: auto; background: linear-gradient(to bottom, #2a1f17 10%, rgba(0, 0, 0, .55)) }
+#app.ik-acilis.ik-yan #readerB::before { width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-acilis.ik-ust #readerB::before { height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-acilis :is(#reader, #readerB):not(#readerB)::before, #app.ik-suruk :is(#reader, #readerB)::before { display: none }
+/* D2-1 P2: the line between the books (ortaCizgi.ts; role="separator", focusable). The element is 44 px across,
+   centred on the split, and lets presses through; a 10 px strip on B's side of the split and the grip in the middle
+   (44 x 96) take them. Shown only with B (hidden attribute), not while B opens. */
 .ik-cizgi { display: none }
 #app:is(.ik-yan, .ik-ust) .ik-cizgi:not([hidden]) { display: block; position: fixed; z-index: 41; pointer-events: none; outline: none; touch-action: none }
 #app.ik-yan .ik-cizgi { top: 0; bottom: 0; width: 44px; left: calc(var(--ik-oran, .5) * 100% - 22px) }
@@ -836,26 +843,41 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 #app.ik-ust.ik-takas .ik-cizgi-serit { top: 12px }
 #app.ik-yan .ik-cizgi-tutamak { left: 0; width: 44px; top: calc(50% - 48px); height: 96px }
 #app.ik-ust .ik-cizgi-tutamak { top: 0; height: 44px; left: calc(50% - 48px); width: 96px }
-/* the grip: a short thick piece of B's edge line in the Klasik colours, drawn on B's side only (opaque, square, no
-   shadow: A's pixels never change because of it, e.g. while B's contents drawer moves under it) */
-.ik-cizgi-tutamak::before { content: ''; position: absolute; box-sizing: border-box; background: #2a1f17; border: 1px solid #776d63; transition: background-color .15s }
-#app.ik-yan .ik-cizgi-tutamak::before { left: 22px; width: 8px; top: calc(50% - 26px); height: 52px }
-#app.ik-yan.ik-takas .ik-cizgi-tutamak::before { left: 14px }
-#app.ik-ust .ik-cizgi-tutamak::before { top: 22px; height: 8px; left: calc(50% - 26px); width: 52px }
-#app.ik-ust.ik-takas .ik-cizgi-tutamak::before { top: 14px }
-.ik-cizgi-tutamak:hover::before, #app.ik-suruk .ik-cizgi-tutamak::before { background: #4a3a2c }
-.ik-cizgi:focus-visible .ik-cizgi-tutamak::before { outline: 2px solid var(--accent); outline-offset: 3px }
-/* while dragging: the line itself, and the desk under the strip the growing side gets on release (between the
-   line and the halves' kept edge) */
+/* while dragging: the line where it is (centred on the split, the middle of the line element; under the grip) */
 #app.ik-suruk .ik-cizgi::after { content: ''; position: absolute; pointer-events: none }
-#app.ik-suruk.ik-yan .ik-cizgi::after { top: 0; bottom: 0; left: 19px; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
-#app.ik-suruk.ik-ust .ik-cizgi::after { left: 0; right: 0; top: 19px; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-suruk.ik-yan .ik-cizgi::after { top: 0; bottom: 0; left: calc(50% - 3px); width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-suruk.ik-ust .ik-cizgi::after { left: 0; right: 0; top: calc(50% - 3px); height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+/* the grip: a pill (Deniz's choice, B of the three trials) centred on the split. Dark leather, a thin brass edge and a
+   soft frosted shine (its ::before); pressed / dragged it grows and glows and shows ‹ › on its two sides (the
+   .ik-cizgi-hap box: the same box, for the arrows only); a double tap (50 %) gives a short "click" (data-tik,
+   ortaCizgi.ts). Drawn for left / right, turned 90 degrees for top / bottom. It takes no presses: the hit area is the
+   grip (44 x 96). It also covers A's edge (accepted, Deniz 19 Dec) */
+.ik-cizgi-tutamak { z-index: 1 }
+.ik-cizgi-tutamak::before, .ik-cizgi-hap { --sw: 16px; --sh: 60px; position: absolute; box-sizing: border-box; border: 1px solid transparent; pointer-events: none; width: var(--sw); height: var(--sh); left: calc(50% - var(--sw) / 2); top: calc(50% - var(--sh) / 2); transition: scale .16s ease-out, filter .16s, box-shadow .16s }
+#app.ik-ust .ik-cizgi-tutamak::before, #app.ik-ust .ik-cizgi-hap { transform: rotate(90deg) }
+.ik-cizgi-tutamak::before { content: ''; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--brass) 85%, transparent);
+  background: radial-gradient(ellipse 45% 30% at 38% 26%, rgb(255 255 255 / .26), transparent), linear-gradient(90deg, rgb(255 255 255 / .1), transparent 60%), linear-gradient(90deg, #2a1f17, #4a3a2c 50%, #2a1f17);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .35), 0 0 10px rgb(0 0 0 / .35) }
+.ik-cizgi-hap::before, .ik-cizgi-hap::after { position: absolute; box-sizing: border-box; pointer-events: none; top: 50%; translate: 0 -50%; font: 600 18px/1 var(--ui); color: #f5ecdf; text-shadow: 0 0 3px rgb(0 0 0 / .85); opacity: 0; transition: opacity .16s }
+.ik-cizgi-hap::before { content: '\2039'; right: calc(100% + 4px) }
+.ik-cizgi-hap::after { content: '\203A'; left: calc(100% + 4px) }
+#app.ik-suruk .ik-cizgi-tutamak::before, #app.ik-suruk .ik-cizgi-hap { scale: 1.15; filter: brightness(1.2) }
+#app.ik-suruk .ik-cizgi-tutamak::before { box-shadow: 0 0 0 1px rgb(0 0 0 / .35), 0 0 0 4px rgb(201 163 90 / .3), 0 0 12px rgb(201 163 90 / .35) }
+#app.ik-suruk .ik-cizgi-hap::before, #app.ik-suruk .ik-cizgi-hap::after { opacity: 1 }
+.ik-cizgi[data-tik="1"] .ik-cizgi-tutamak::before, .ik-cizgi[data-tik="1"] .ik-cizgi-hap { animation: ik-hap-tik .28s ease-out }
+@keyframes ik-hap-tik { 0%, 100% { scale: 1 } 35% { scale: .84 } 70% { scale: 1.16 } }
+.ik-cizgi:focus-visible .ik-cizgi-tutamak::before { outline: 2px solid var(--accent); outline-offset: 3px }
+@media (hover: hover) {
+.ik-cizgi-tutamak:hover::before, .ik-cizgi-tutamak:hover .ik-cizgi-hap { scale: 1.08; filter: brightness(1.12) }
+.ik-cizgi-tutamak:hover .ik-cizgi-hap::before, .ik-cizgi-tutamak:hover .ik-cizgi-hap::after { opacity: 1 }
+}
+/* and the desk under the strip the growing side gets on release (between the line and the halves' kept edge) */
 #app.ik-suruk .ik-cizgi::before { content: ''; position: fixed; z-index: -1; pointer-events: none; background: linear-gradient(180deg, var(--desk), var(--desk2)) }
 #app.ik-suruk.ik-yan .ik-cizgi::before { top: 0; bottom: 0; left: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%); right: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%) }
 #app.ik-suruk.ik-yan.ik-takas .ik-cizgi::before { left: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%); right: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%) }
 #app.ik-suruk.ik-ust .ik-cizgi::before { left: 0; right: 0; top: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%); bottom: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%) }
 #app.ik-suruk.ik-ust.ik-takas .ik-cizgi::before { top: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%); bottom: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%) }
-@media (prefers-reduced-motion: reduce) { .ik-cizgi, .ik-cizgi *, .ik-cizgi::before, .ik-cizgi::after, .ik-cizgi *::before { transition: none !important; animation: none !important } }
+@media (prefers-reduced-motion: reduce) { .ik-cizgi, .ik-cizgi *, .ik-cizgi::before, .ik-cizgi::after, .ik-cizgi *::before, .ik-cizgi *::after { transition: none !important; animation: none !important } }
 /* D1-4 drawer: the contents drawer (.o-toc) waits at translateX(-105%) of its own side's left edge. Alone that is
    off screen; split, it is the other half (B right: over A; after ⇄ A right: over B), and it slid across it while
    opening / closing. Each half clips its own content (clip: no scroll box; hidden only for an older Safari), and the

@@ -425,3 +425,69 @@ describe('the line: undo, dev hook, CSS', () => {
     expect(styles).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.ik-cizgi[^\n]*transition: none !important; animation: none !important/);
   });
 });
+
+// The grip: one pill (Deniz chose B of the three trials, 19 Dec); the ?tutamak trial parameter is gone.
+describe('the line: the pill grip', () => {
+  it('the grip holds one box for the pill\'s arrows (aria-hidden); no look parameter: ?tutamak=a / b / c / x change nothing', () => {
+    for (const search of [undefined, '?tutamak=a', '?tutamak=b', '?tutamak=c', '?tutamak=x']) {
+      if (search !== undefined) vi.stubGlobal('location', { search });
+      const k = kur();
+      k.bAc();
+      expect(k.cizgi.cocuklar.map(c => c.className), search).toEqual(['ik-cizgi-serit', 'ik-cizgi-tutamak']);
+      expect(k.tutamak.cocuklar.map(c => [c.className, c.getAttribute('aria-hidden'), c.cocuklar.length]), search).toEqual([['ik-cizgi-hap', 'true', 0]]);
+      expect([k.serit.cocuklar.length, k.cizgi.getAttribute('data-tutamak'), k.cizgi.getAttribute('data-tik')], search).toEqual([0, null, null]);
+      expect([k.cizgi.getAttribute('role'), k.cizgi.tabIndex], search).toEqual(['separator', 0]);
+      k.birak();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a double tap (50 %) sets data-tik for 300 ms; two slow taps, a drag or a key do not; separator and keys stay', () => {
+    vi.useFakeTimers();
+    try {
+      const k = kur({ kayitli: '0.7' });
+      k.bAc();
+      expect(k.cizgi.getAttribute('aria-valuenow')).toBe('70');
+      k.pd(826); k.pu(826); k.ileri(500); k.pd(826); k.pu(826);
+      k.surukle(826, 767);
+      expect(k.pencere.tus('ArrowLeft', k.cizgi).durdu).toBe(true);
+      expect([ikiKitapOrani(), k.cizgi.getAttribute('data-tik')]).toEqual([0.6, null]);
+      k.ileri(500); k.pd(708); k.pu(708); k.ileri(100); k.pd(712); k.pu(712);
+      expect([ikiKitapOrani(), k.cizgi.getAttribute('data-tik')]).toEqual([0.5, '1']);
+      vi.advanceTimersByTime(299);
+      expect(k.cizgi.getAttribute('data-tik')).toBe('1');
+      vi.advanceTimersByTime(1);
+      expect(k.cizgi.getAttribute('data-tik')).toBe('0');
+      expect(k.pencere.tus('ArrowRight', k.cizgi).durdu).toBe(true);
+      expect(ikiKitapOrani()).toBe(0.55);
+      k.ileri(500); k.pd(649); k.pu(649); k.ileri(100); k.pd(649); k.pu(649);
+      expect(k.cizgi.getAttribute('data-tik')).toBe('1');
+      k.birak();
+      expect(vi.getTimerCount()).toBe(0);   // the undo clears the click's timer
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('styles.css: one grip (the pill on the grip\'s ::before); the line centred on the split: 3 px on each half\'s inner edge at rest, the line element while dragging', () => {
+    const bas = styles.indexOf('/* the 6 px line (mockup .ik-cizgi'), blok = styles.slice(bas, styles.indexOf('/* D1-4 drawer', bas));
+    expect(bas).toBeGreaterThan(0);
+    expect(styles).not.toMatch(/data-tutamak|ik-cizgi-sus/);
+    // at rest: each half 3 px on its inner edge (A right / B left; after ⇄ the other way round; top / bottom alike)
+    expect(blok).toContain('#app.ik-yan :is(#reader, #readerB)::before { top: 0; bottom: 0; width: 3px }');
+    expect(blok).toContain('#app.ik-ust :is(#reader, #readerB)::before { left: 0; right: 0; height: 3px }');
+    expect(blok).toContain('#app.ik-yan :is(#reader, #readerB):not(#readerB)::before, #app.ik-yan.ik-takas #readerB::before { left: auto; right: 0;');
+    expect(blok).toContain('#app.ik-yan #readerB::before, #app.ik-yan.ik-takas :is(#reader, #readerB):not(#readerB)::before { left: 0; right: auto;');
+    expect(blok).toContain('#app.ik-ust :is(#reader, #readerB):not(#readerB)::before, #app.ik-ust.ik-takas #readerB::before { top: auto; bottom: 0;');
+    expect(blok).toContain('#app.ik-ust #readerB::before, #app.ik-ust.ik-takas :is(#reader, #readerB):not(#readerB)::before { top: 0; bottom: auto;');
+    expect(blok).toContain('#app.ik-acilis :is(#reader, #readerB):not(#readerB)::before, #app.ik-suruk :is(#reader, #readerB)::before { display: none }');
+    // while dragging only: the line element's own line, centred on it (= on the split)
+    for (const l of blok.split(/\r?\n/).filter(l => /\.ik-cizgi::after \{/.test(l))) expect(l, l).toMatch(/^#app\.ik-suruk/);
+    expect(blok).toMatch(/#app\.ik-suruk\.ik-yan \.ik-cizgi::after \{[^}]*left: calc\(50% - 3px\); width: 6px/);
+    expect(blok).toMatch(/#app\.ik-suruk\.ik-ust \.ik-cizgi::after \{[^}]*top: calc\(50% - 3px\); height: 6px/);
+    // the pill and its arrows' box: centred in the grip (which is centred on the split), above the line
+    expect(blok).toMatch(/\.ik-cizgi-tutamak::before, \.ik-cizgi-hap \{[^}]*left: calc\(50% - var\(--sw\) \/ 2\); top: calc\(50% - var\(--sh\) \/ 2\)/);
+    expect(blok).toContain('.ik-cizgi-tutamak { z-index: 1 }');
+    expect(blok.match(/^\.ik-cizgi-tutamak::before \{/gm)).toHaveLength(1);   // one look for the grip
+    expect(blok).toContain('.ik-cizgi:focus-visible .ik-cizgi-tutamak::before { outline: 2px solid var(--accent); outline-offset: 3px }');
+    expect(styles).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.ik-cizgi, \.ik-cizgi \*, \.ik-cizgi::before, \.ik-cizgi::after, \.ik-cizgi \*::before, \.ik-cizgi \*::after \{ transition: none !important; animation: none !important \} \}/);
+  });
+});
