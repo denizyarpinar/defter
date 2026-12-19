@@ -32,6 +32,18 @@ export interface YonetilenTaraf {
 // A popover's resize subscription: returns the unsubscribe function.
 export type BoyutDinle = (f: () => void) => () => void;
 
+// D2-2 (9d): the focused line between the books (.ik-cizgi, ortaCizgi.ts) owns the arrow keys of its axis, as a
+// WAI-ARIA separator does (aria-orientation vertical: ← →, horizontal: ↑ ↓), when no modifier is held. The manager
+// leaves those to it (no page turn); every other key, and the other axis, still reaches the reader.
+function cizgininTusu(e: KeyboardEvent): boolean {
+  const h = e.target as { className?: unknown; hidden?: boolean; getAttribute?(ad: string): string | null } | null;
+  if (!h || typeof h.className !== 'string' || !h.className.split(/\s+/).includes('ik-cizgi') || h.hidden) return false;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+  return h.getAttribute?.('aria-orientation') === 'horizontal'
+    ? e.key === 'ArrowUp' || e.key === 'ArrowDown'
+    : e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+}
+
 // One keyboard/resize route. A is the fallback until a reader has been touched.
 export class OkuyucuYonetici {
   odak: 'a' | 'b' | null = null;
@@ -60,6 +72,7 @@ export class OkuyucuYonetici {
   odakla = (ad: 'a' | 'b'): void => { if (this.taraflar[ad]) this.odak = ad; };
   private hedef = (): YonetilenTaraf => (this.odak && this.taraflar[this.odak]) || this.taraflar.a;
   keydown = (e: KeyboardEvent): void => {
+    if (cizgininTusu(e)) return;   // D2-2 (9d): the line's own listener (after this one) moves it
     if (this.odak === 'b' && !this.taraflar.b?.isOkuyucuOpen() && this.bIcindekilerTus) this.bIcindekilerTus(e);
     else this.hedef().keydown(e);
   };

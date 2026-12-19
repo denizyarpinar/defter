@@ -40,8 +40,15 @@ export const DEFAULT_PREFS: PenPrefs = { arac: 'kalem', renk: { kalem: '#222222'
 
 const KEY = 'defter.kalem';
 
-// Anything unknown or broken falls back to the default, field by field.
-export function parsePrefs(raw: string | null): PenPrefs {
+// Two books, D2-2 (KARAR 1): each side remembers its own pen (A `defter.kalem`, B `defter.kalem.b`). B's pen starts
+// blue, so the two books' notes are told apart at a glance; a colour chosen in B is kept as in A.
+export const B_KEY = 'defter.kalem.b';
+export const B_PEN_COLOR = '#1d3a8a';
+export const DEFAULT_PREFS_B: PenPrefs = { ...DEFAULT_PREFS, renk: { ...DEFAULT_PREFS.renk, kalem: B_PEN_COLOR } };
+export const defaultPrefs = (key: string = KEY): PenPrefs => key === B_KEY ? DEFAULT_PREFS_B : DEFAULT_PREFS;
+
+// Anything unknown or broken falls back to the default (def: the side's, D2-2), field by field.
+export function parsePrefs(raw: string | null, def: PenPrefs = DEFAULT_PREFS): PenPrefs {
   let v: Partial<PenPrefs> | null = null;
   try { v = raw ? JSON.parse(raw) : null; } catch { v = null; }
   const o = v && typeof v === 'object' ? v : {};
@@ -49,8 +56,8 @@ export function parsePrefs(raw: string | null): PenPrefs {
     const saved = o.renk?.[t];
     const renk = (typeof saved === 'string' && RENAMED[t]?.[saved]) || saved;
     return {
-      renk: COLORS[t].some(([c]) => c === renk) ? renk! : DEFAULT_PREFS.renk[t],
-      boy: Number.isInteger(o.boy?.[t]) && o.boy![t] >= 0 && o.boy![t] < SIZES[t].length ? o.boy![t] : DEFAULT_PREFS.boy[t]
+      renk: COLORS[t].some(([c]) => c === renk) ? renk! : def.renk[t],
+      boy: Number.isInteger(o.boy?.[t]) && o.boy![t] >= 0 && o.boy![t] < SIZES[t].length ? o.boy![t] : def.boy[t]
     };
   };
   const k = tool('kalem'), f = tool('fosforlu');
@@ -62,7 +69,7 @@ export function parsePrefs(raw: string | null): PenPrefs {
 }
 
 export function loadPrefs(key = KEY): PenPrefs {
-  try { return parsePrefs(localStorage.getItem(key)); } catch { return parsePrefs(null); }
+  try { return parsePrefs(localStorage.getItem(key), defaultPrefs(key)); } catch { return parsePrefs(null, defaultPrefs(key)); }
 }
 
 function savePrefs(p: PenPrefs, key = KEY): void {

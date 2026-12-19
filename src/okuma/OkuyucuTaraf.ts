@@ -6,7 +6,7 @@ import { listChildren, SessionExpired } from '../drive/drive';
 import { drivePdfApi, type YuklemeDinleyici } from '../drive/pdfYazici';
 import { penLayerSvg } from '../kalem/cizimKatmani';
 import { isEmptyDiff, remainingDiff, type PendingRecord } from '../kalem/bekleyenFark';
-import { fileIdOf, versionOf, type Place } from '../kalem/cizimModeli';
+import { fileIdOf, versionOf, type Place, type ViewOf } from '../kalem/cizimModeli';
 import { inView, type StrokeView } from '../kalem/cizgi';
 import { dil, t as dilT, type Anahtar } from '../dil';   // 6.5-3: t is a topic in this file
 import { locative } from '../kalem/gecmis';
@@ -94,6 +94,7 @@ import { PAD_TOP, canvasSize, currentPage, layoutPages, visibleRange, type Layou
 import { anchorPoint, covers, detailRect, pdfLeft, tapZone, visiblePart, type Rect } from './yakinlastirma';
 import { ZoomController } from './zoomKontrol';
 import { gizliTut, yakinlastirmayiKapat } from './ikiKitap';
+import { cizimKilidi } from './cizimKilidi';
 
 // Full-screen reader. PDF mode (task 3.2): pages one under the other.
 // Book mode (task 3.3, kitapModu.ts): two pages side by side, pages turn.
@@ -212,7 +213,8 @@ sahteBaglam = (s: BosSayfaSahte): SayfaIsiBaglami => ({
     if (e.key === 'Escape' && this.duzenleyici?.surukleniyor) return;
     if (e.key === 'Escape') { e.stopPropagation(); if (this.toolbar?.closePopover() || this.temizDugme?.balonKapat() || this.sayfaEkleBalon?.balonKapat()) return; if (this.tocOpen) this.closeToc(); else if (this.arama.acik) this.arama.kapat(); else if (!this.yonetici.ikinciyiKapat?.()) this.closeOkuyucu(); return; }
     // pen mode: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z and Ctrl+Y redo (not while typing somewhere)
-    if (!this.s.kapali?.kalem && this.penOn && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e.target)) {
+    // D2-2 P5 (KARAR 1): with the pen on in either book, the key undoes the newest stroke, whichever side it is on
+    if (!this.s.kapali?.kalem && (e.ctrlKey || e.metaKey) && !e.altKey && (this.penOn || this.otekiKalemde()) && !typing(e.target)) {
       const k = e.key.toLowerCase();
       if (k === 'z' || (k === 'y' && e.ctrlKey && !e.shiftKey)) {
         e.preventDefault();
@@ -645,7 +647,7 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     erase: (pg, from, to, r) => {
       const p = this.pages[pg.index];
       if (!p?.pdfSayfa) return;
-      if (this.servis.penModel.eraseAt(fileKey(p), p.pdfSayfa - 1, from, to, r, this.sayfaGorunumu(pg.index))) { this.servis.erasedFiles.add(p.dosyaId!); this.relayer(fileKey(p), p.pdfSayfa - 1); }
+      if (this.servis.penModel.eraseAt(fileKey(p), p.pdfSayfa - 1, from, to, r, this.sayfaGorunumu(pg.index))) { this.servis.erasedFiles.add(p.dosyaId!); this.relayer(fileKey(p), p.pdfSayfa - 1); this.otekiyeBildir(p.dosyaId!); }
     },
     eraseEnd: () => {
       this.servis.penModel.eraseEnd();
@@ -655,13 +657,18 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     },
     eraseCancel: () => {
       this.servis.erasedFiles.clear();
-      for (const c of this.servis.penModel.eraseCancel()) this.relayer(c.key, c.page);
+      const geri = this.servis.penModel.eraseCancel();
+      for (const c of geri) this.relayer(c.key, c.page);
+      for (const key of new Set(geri.map(c => c.key))) this.otekiyeBildir(fileIdOf(key));
       this.renderTools();
     },
     penSeen: () => { this.parmakSinifi(); this.renderTools(); },
     elModuDegisti: () => { this.parmakSinifi(); this.renderTools(); },
     fingerPan: () => this.mode === 'pdf',
     scroller,
+    // D2-2 P5 (KARAR 4): one movement at a time across the two books
+    kilit: { al: this.kilitAl, birak: id => cizimKilidi.birak(this.s.ad, id) },
+    kilitli: this.otekiCiziyor,
   });
 
   // Page slider: the bubble shows where you'd land, the reader follows while dragging
@@ -3066,7 +3073,7 @@ setPen = (on: boolean): void => {
   if (on) {
     this.servis.penModel.retryFailed();
     this.loadVisibleFiles();
-    toast(dilT('okuyucu.kalemAcik'));
+    toast(this.ayniDosyaAcik() ? `${dilT('okuyucu.kalemAcik')} ${dilT('iki.kalem.ayniDosya')}` : dilT('okuyucu.kalemAcik'));
   }
   this.renderTools();
   // Task 6.H1: the page being read stays where it is on screen. Book mode: the bar's room is always kept
@@ -3081,7 +3088,7 @@ setPen = (on: boolean): void => {
 renderTools = (): void => {
   const dirty = this.servis.penModel.dirty;
   const kilit = isSampleId(this.folder) && !this.bosSahte ? 'ornek' : 'acik';
-  this.toolbar?.set({ elModu: this.pen?.penSeen && elModuEnabled() ? this.pen.elModu : null, preparing: this.penOn && this.servis.penModel.loading, dirty, onDevice: this.servis.pendingStore.ok, canUndo: this.servis.penModel.canUndo(this.yerGorunumu), canRedo: this.servis.penModel.canRedo(this.yerGorunumu), kayit: { kilit, durum: this.servis.saveState } });
+  this.toolbar?.set({ elModu: this.pen?.penSeen && elModuEnabled() ? this.pen.elModu : null, preparing: this.penOn && this.servis.penModel.loading, dirty, onDevice: this.servis.pendingStore.ok, canUndo: this.servis.penModel.canUndo(this.kalemGorunumu()), canRedo: this.servis.penModel.canRedo(this.kalemGorunumu()), kayit: { kilit, durum: this.servis.saveState } });
   // reading mode (no tool bar): a dot on the pen button
   const btn: HTMLButtonElement | null = this.dom.penBtn;
   if (btn) {
@@ -3233,15 +3240,88 @@ relayer = (key: string, pdfPage: number): void => {
 
 // Task 4.7: undo (redo = false) / redo. A stroke being drawn (or an eraser drag) is dropped first.
 // The page isn't turned to: when the change is not on screen, a toast says where it was.
+// D2-2 P5 (KARAR 1): the history is the one model's, so the newest stroke goes whichever book it was drawn in; the
+// other book's movement is dropped first too, its pages are drawn again (kalemDegisti), and when the change shows
+// only there, the toast says so.
 undoRedo = (redo: boolean): void => {
   if (!this.open) return;
+  const o = this.ikiKalem() ? this.oteki() : null;
   this.pen.cancel();
-  const c = redo ? this.servis.penModel.redo(this.yerGorunumu) : this.servis.penModel.undo(this.yerGorunumu);
+  o?.pen.cancel();
+  const gorunum = this.kalemGorunumu();
+  const c = redo ? this.servis.penModel.redo(gorunum) : this.servis.penModel.undo(gorunum);
   this.renderTools();
   if (!c) return;
   for (const key of new Set(c.places.map(p => p.key))) this.changed(fileIdOf(key));
   for (const p of c.places) this.relayer(p.key, p.page);
-  if (c.places.length && !c.places.some(this.onScreen)) toast(this.whereText(c.places[0], redo));
+  if (c.places.length && !c.places.some(this.onScreen)) {
+    toast(o && c.places.some(o.onScreen) ? dilT(redo ? 'iki.kalem.yineleOteki' : 'iki.kalem.geriAlOteki') : this.whereText(c.places[0], redo));
+  }
+};
+
+// ---- D2-2 P5: the pen in both books (KARAR 1, 4). Everything here works only with the pen on in both sides'
+// flags (B: kapali.kalem false); otherwise exactly as with one reader. ----
+
+// The other side (A ↔ B) once it is built; null with one reader
+oteki = (): OkuyucuTaraf | null => {
+  const o = this.yonetici?.taraflar[this.s.ad === 'a' ? 'b' : 'a'] as OkuyucuTaraf | undefined;
+  return o && o !== this ? o : null;
+};
+
+// Both books are open and both may draw
+ikiKalem = (): boolean => {
+  const o = this.oteki();
+  return !!o && o.open && !this.s.kapali?.kalem && !o.s.kapali?.kalem;
+};
+
+// The other book's pen is on (its Ctrl+Z works here too)
+otekiKalemde = (): boolean => this.ikiKalem() && !!this.oteki()?.penOn;
+
+// The view of a stroke's page: the side showing it decides (this side first), a page shown nowhere: the original
+kalemGorunumu = (): ViewOf => {
+  const o = this.ikiKalem() ? this.oteki() : null;
+  if (!o) return this.yerGorunumu;
+  return c => this.pages.some(p => p.pdfSayfa === c.page + 1 && pageKind(p) === 'pdf' && fileKey(p) === c.key) ? this.yerGorunumu(c) : o.yerGorunumu(c);
+};
+
+// A stroke's file changed here without going to the device (an eraser drag on its way, a drag given back, a file's
+// strokes loaded): the other book draws its pages of that file again now (its kalemDegisti listener)
+otekiyeBildir = (fileId: string): void => {
+  if (this.ikiKalem()) this.servis.yay('kalemDegisti', { id: fileId, taraf: this.s.ad });
+};
+
+// The other side told that a file's strokes changed: its pages here are drawn again, the bar follows
+otekiKalemDegisti = (v: { id: string; taraf?: 'a' | 'b' }): void => {
+  if (v.taraf === this.s.ad) return;
+  for (const m of this.mounted.values()) if (m.pdf?.dosyaId === v.id) m.layer?.();
+  this.renderTools();
+};
+
+// KARAR 4: this side's movement may start unless the other side is drawing now. A lock the other side keeps
+// while it draws nothing (an end that never came) is taken over.
+kilitAl = (pointerId: number): boolean => {
+  if (cizimKilidi.al(this.s.ad, pointerId)) return true;
+  if (this.oteki()?.pen?.isDrawing()) return false;
+  const tutan = cizimKilidi.sahibi;
+  if (tutan) cizimKilidi.birak(tutan);
+  return cizimKilidi.al(this.s.ad, pointerId);
+};
+
+// A movement was refused here: told once in a while (not at every touch of the hand)
+kilitUyarisi = 0;
+otekiCiziyor = (): void => {
+  const simdi = performance.now();
+  if (simdi - this.kilitUyarisi < 3000) return;
+  this.kilitUyarisi = simdi;
+  toast(dilT('iki.kalem.otekiCiziyor'));
+};
+
+// The other book shows one of this side's PDF files: notes show in both (said when the pen goes on)
+ayniDosyaAcik = (): boolean => {
+  const o = this.ikiKalem() ? this.oteki() : null;
+  if (!o) return false;
+  const burada = new Set(this.pages.filter(p => pageKind(p) === 'pdf' && p.dosyaId).map(p => p.dosyaId));
+  return o.pages.some(p => pageKind(p) === 'pdf' && !!p.dosyaId && burada.has(p.dosyaId));
 };
 
 // Task 4.7b: the tool on #okuyucu (the cursor over the pages, styles.css)
@@ -3293,6 +3373,7 @@ loadFile = (p: BookPage, quiet = false): void => {
       if (!quiet || this.penOn) this.tellError(p, key);
     } else {
       for (const m of this.mounted.values()) if (m.pdf && fileKey(m.pdf) === key) m.layer?.();
+      this.otekiyeBildir(p.dosyaId!);   // D2-2 P5: the other book draws this file from the model too (the same notes)
       // task 4.8a: a pending record was applied
       const r = this.servis.penModel.restored(key);
       if (r) {
@@ -3340,11 +3421,7 @@ konuSayfaIsiVar = async (kitapId: string, yol: string): Promise<boolean> => {
     this.servis.tarafKaydet(s.ad, this.servisKancalari());
     this.birak.push(
       servis.abone('dosyaSurumu', v => this.moveVersion(v.id, v.eski, v.yeni)),
-      servis.abone('kalemDegisti', v => {
-        if (v.taraf === this.s.ad) return;
-        for (const m of this.mounted.values()) if (m.pdf?.dosyaId === v.id) m.layer?.();
-        this.renderTools();
-      }),
+      servis.abone('kalemDegisti', this.otekiKalemDegisti),
       servis.abone('sayfalarDegisti', v => {
         if (v.taraf === this.s.ad) return;
         if (v.surum) this.content?.newVersion(v.id, v.surum);

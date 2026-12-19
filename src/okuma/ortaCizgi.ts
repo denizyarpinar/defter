@@ -196,9 +196,9 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
   // no focus from a press (the arrow keys stay the reader's after a drag); Tab still reaches the line
   const fareBas = (e: MouseEvent): void => { e.preventDefault(); };
 
-  // Keys. The manager's window keydown (capture) turns the page on ← →, also with the focus here. Listeners on
-  // window run in the order they were added and the manager's came first (a.initOkuyucu, before ikiKitapKur), so
-  // ours goes in front: the manager's is taken off and added again after ours (the same function: never two copies).
+  // Keys. The manager's window keydown (capture) runs first (a.initOkuyucu, before ikiKitapKur); since D2-2 (9d) it
+  // leaves this element's axis keys alone (okuyucuYonetici.ts: the event's target is .ik-cizgi), so ours, added after
+  // it, moves the line and nothing turns a page. No listener is moved or added again.
   const tus = (e: KeyboardEvent): void => {
     if (e.target !== kok || kok.hidden || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const d = yerlesim();
@@ -210,10 +210,7 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
     const tk = takas();
     degistir(ilkPay(ilkPay(ikiKitapOrani(), tk) + (e.key === ileri ? ORAN_ADIM : -ORAN_ADIM), tk));
   };
-  const yoneticiTusu = yonetici.keydown;
-  if (yoneticiTusu) pencere.removeEventListener('keydown', yoneticiTusu, true);
   pencere.addEventListener('keydown', tus, true);
-  if (yoneticiTusu) pencere.addEventListener('keydown', yoneticiTusu, true);
 
   kok.addEventListener('pointerdown', bas);
   kok.addEventListener('pointermove', hareket);

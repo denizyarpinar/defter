@@ -56,7 +56,14 @@ async function taze(browser, lang, width, height, { dsf = 1, motion = 'reduce', 
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#loading')).display === 'none', null, { timeout: 60000 });
     await page.evaluate(() => document.fonts.ready);
     await page.locator('#reader:not([hidden])').waitFor();
-    await page.waitForTimeout(800);
+    // Disabling CSS motion does not finish the desk book's JavaScript timers. In single-page mode
+    // an early Next click is ignored while the cover is busy, leaving openTopic on the title forever.
+    // A real page must exist and both cover/turn layers must be gone before topic navigation starts.
+    await page.waitForFunction(() => {
+      const spread = document.getElementById('spread');
+      return !!spread?.querySelector('.slot .page') && !spread.querySelector('.leaf, .single-turn')
+        && !spread.classList.contains('closed');
+    });
     return { context, page, hatalar, engellenen };
   } catch (e) { await context.close(); throw e; }
 }
@@ -409,7 +416,10 @@ async function main() {
           } else if (Math.abs(aKutu.h - yarim) > 1 || Math.abs(bKutu.h - yarim) > 1 || Math.abs(bKutu.y - yarim) > 1 || aKutu.y !== 0 || aKutu.w !== W || bKutu.w !== W) sorun(`yarılar değil: ${JSON.stringify({ aKutu, bKutu })}`);
           if (!icinde(o.aScroll, aKutu) || o.aScroll.w <= 0) sorun(`A .o-scroll kutusunda değil ${JSON.stringify(o.aScroll)}`);
           if (!icinde(o.bScroll, bKutu) || o.bScroll.w <= 0) sorun(`B .o-scroll kutusunda değil ${JSON.stringify(o.bScroll)}`);
-          for (const [id, g] of Object.entries(o.gizli)) if (!g) sorun(`B'de ${id} görünüyor`);
+          // D2-2: a B button must be hidden only while the flag keeps its feature off (read in the page, as bYakinlasir)
+          const bKapali = await page.evaluate(async () => ({ ...(await import('/src/okuma/ikiKitapBayrak.ts')).B_KAPALI }));
+          const kapaliMi = id => id === 'oPenBtnB' ? bKapali.kalem : id === 'oAraBtnB' ? bKapali.arama : bKapali.driveYaz;
+          for (const [id, g] of Object.entries(o.gizli)) if (kapaliMi(id) && !g) sorun(`B'de ${id} görünüyor`);
           if (!butceAnahtarlari.length || butceAnahtarlari.some(x => !/^[ab]:/.test(x)) || !butceAnahtarlari.some(x => x.startsWith('a:')) || !butceAnahtarlari.some(x => x.startsWith('b:'))) sorun(`bütçe anahtarları ${butceAnahtarlari.join(',')}`);
           if (o.readerB !== 1) sorun(`#readerB sayısı ${o.readerB}`);
           if (!await page.locator('#oYanina').isHidden()) sorun('B açıkken A\'daki düğme görünüyor');
@@ -434,8 +444,9 @@ async function main() {
           writeFileSync(join(OUT, `b-${ad}-a-once.png`), aOnce); writeFileSync(join(OUT, `b-${ad}-a-sonra.png`), aSonra);
           const aDegisen = await pixelDiff(join(OUT, `b-${ad}-a-once.png`), join(OUT, `b-${ad}-a-sonra.png`), join(OUT, `b-${ad}-a-yan-yana.png`));
           k.b.sonra = { gizli: sonra.gizli, aAra: sonra.aAra, bAra: sonra.bAra, bYakinlasir, bZoom: sonra.bZoom, aZoom, aDegisenPiksel: aDegisen, butceAnahtarlari: sonra.durum.butceAnahtarlari };
-          for (const [id, g] of Object.entries(sonra.gizli)) if (!g) sorun(`materyal/kısayol sonrası B'de ${id} görünüyor`);
-          if (sonra.aAra || sonra.bAra) sorun('Ctrl+F B odaktayken arama açtı');
+          for (const [id, g] of Object.entries(sonra.gizli)) if (kapaliMi(id) && !g) sorun(`materyal/kısayol sonrası B'de ${id} görünüyor`);
+          if (sonra.aAra || (bKapali.arama && sonra.bAra)) sorun('Ctrl+F B odaktayken arama açtı');
+          if (!bKapali.arama && !sonra.bAra) sorun('Ctrl+F B odaktayken B\'nin araması açılmadı (bayrak açık)');
           if (!bYakinlasir && (sonra.bZoom || sonra.durum.butceAnahtarlari.some(x => x.startsWith('b:detay')))) sorun('B yakınlaştı (bayrak kapalı)');
           if (bYakinlasir && !sonra.bZoom) sorun('B yakınlaşmadı (bayrak açık)');
           if (aZoom || aDegisen !== 0) sorun(`B'de Ctrl+tekerlek A'yı etkiledi: zoomed ${aZoom}, ${aDegisen} piksel`);

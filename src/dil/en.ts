@@ -1037,4 +1037,12 @@ export const en: Sozluk = {
   'olcum.bellek.gorunur': 'visible',
   'olcum.bellek.birakilan': 'Released',
   'olcum.bellek.yakinlik': 'Zoom',
+  'olcum.dokunma': 'Touch',
+  'olcum.dokunmaGunlugu': 'Touch log',
+  'olcum.kucult': 'Shrink the measurement box',
+  'olcum.sifirlandi': 'Reset done',
+  'olcum.sonOlcum': 'Last measurement',
+  'olcum.kalem.bos': 'No pen strokes yet.',
+  'olcum.dokunma.bos': 'No touches yet.',
+  'olcum.dokunma.son': 'Last {n} touches, newest first',
 };

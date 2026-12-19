@@ -200,9 +200,15 @@ try {
     await row(p, 'Koşullar').locator('.ap-ad').click(); await reader(p);
   });
   await check('telefon-gec-kalan-sag-eylemi', p, async () => {
+    // D2-2 (P6 9a): with B's Drive context on (flag driveYaz false) the phone width above already closed B; the late
+    // action must leave B as it was either way (read in the page, as iki-kitap-kontrol.mjs reads B_KAPALI)
+    const darKapat = await p.evaluate(async () => (await import('/src/okuma/ikiKitapBayrak.ts')).B_KAPALI.driveYaz === false);
+    const bOnce = await p.locator('#okuyucuB').isVisible();
+    assert(bOnce === !darKapat, `B at 390 before the late action: ${bOnce} (9a darKapat ${darKapat})`);
     await synthetic(p); await reader(p);
     await p.waitForFunction(() => /\d+\/\d+/.test(document.querySelector('#oAraSayac')?.textContent ?? ''));
-    assert(await p.locator('#okuyucuB').isVisible(), 'existing B lost on phone fallback');
+    assert(await p.locator('#okuyucuB').isVisible() === bOnce, 'existing B lost on phone fallback');
+    return { darKapat, bOnce };
   });
   await f.context.close(); f = await fresh(true, 'en'); p = f.page;
   await check('en-uc-boy-tasma-yok', p, async () => {

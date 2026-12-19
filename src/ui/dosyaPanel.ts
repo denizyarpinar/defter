@@ -84,6 +84,14 @@ async function sayfaSayisi(h: HazirDosya): Promise<number | null> {
   }
 }
 
+// D2-2 P6 (V15): while two books are open, which book and topic the adding goes to. The reader's facade answers the
+// event (Okuyucu.ts EKLEME_HEDEFI, only with B's Drive buttons on); no answer: no line (one book, as before).
+function eklemeHedefi(konu: string): string | null {
+  const d: { konu: string; kitap?: string; hedefKonu?: string } = { konu };
+  document.dispatchEvent(new CustomEvent('defter-ekleme-hedefi', { detail: d }));
+  return d.kitap ? t('iki.ekle.hedef', { kitap: d.kitap, konu: d.hedefKonu ?? konu }) : null;
+}
+
 export function acDosyaPanel(b: DosyaPanelBaglam, kaynak: DosyaPanelKaynak): void {
   if (document.getElementById(DOSYA_PANEL_ID)) return;
   let hazir = kaynak.tur === 'pdf' ? kaynak.hazir : null;   // ofis: set when the conversion is done
@@ -126,6 +134,9 @@ export function acDosyaPanel(b: DosyaPanelBaglam, kaynak: DosyaPanelKaynak): voi
   kart.setAttribute('aria-labelledby', 'dpBaslik');
   const baslik = el('h2', 'fp-baslik', t('dosya.baslik', { konu: b.konuAdi }));
   baslik.id = 'dpBaslik';
+  const hedefMetni = eklemeHedefi(b.konuAdi);
+  const yer = el('p', 'fp-not ik-ekle-hedef', hedefMetni ?? '');
+  yer.hidden = !hedefMetni;
   const bilgi = el('p', 'dp-bilgi');
   const liste = el('ol', 'fp-liste');
   const input = el('input');
@@ -182,8 +193,8 @@ export function acDosyaPanel(b: DosyaPanelBaglam, kaynak: DosyaPanelKaynak): voi
   tekrarCevir.hidden = true;
   const alt = el('div', 'fp-alt');
   alt.append(vazgec, tekrarCevir, ekle);
-  if (hazir || ofis) kart.append(baslik, bilgi, hedefler, cozumSatir, ozetSatir, adSatir, uyari, not, alt);
-  else kart.append(baslik, bilgi, liste, arti, input, hedefler, cozumSatir, ozetSatir, adSatir, uyari, not, alt);
+  if (hazir || ofis) kart.append(baslik, yer, bilgi, hedefler, cozumSatir, ozetSatir, adSatir, uyari, not, alt);
+  else kart.append(baslik, yer, bilgi, liste, arti, input, hedefler, cozumSatir, ozetSatir, adSatir, uyari, not, alt);
   kok.append(kart);
   document.body.append(kok);
   // iPad: the panel stays in the visible part while the keyboard is open; the page is put back after it

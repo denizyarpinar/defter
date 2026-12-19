@@ -51,6 +51,14 @@ const SIMGE_RENK_YOK = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hid
 const SIMGE_TEMIZ = (acik: boolean) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="${acik ? 'currentColor' : 'none'}" opacity="${acik ? '.3' : '1'}" stroke="currentColor" stroke-width="1.8"/><path d="M7 9h10M7 12.5h10M7 16h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 const SIMGE_TUMU = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5" fill="currentColor" opacity=".35" stroke="currentColor" stroke-width="1.8"/></svg>';
 
+// D2-2 P6 (V15): while two books are open, which book and topic the adding goes to. The reader's facade answers the
+// event (Okuyucu.ts EKLEME_HEDEFI, only with B's Drive buttons on); no answer: no line (one book, as before).
+function eklemeHedefi(konu: string): string | null {
+  const d: { konu: string; kitap?: string; hedefKonu?: string } = { konu };
+  document.dispatchEvent(new CustomEvent('defter-ekleme-hedefi', { detail: d }));
+  return d.kitap ? t('iki.ekle.hedef', { kitap: d.kitap, konu: d.hedefKonu ?? konu }) : null;
+}
+
 export const FOTO_PANEL_ID = 'fotoPanel';   // Okuyucu.ts checks it by this id (no import: the panel is lazy)
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -95,6 +103,9 @@ export function acFotoPanel(b: FotoPanelBaglam, dosyalar: File[]): void {
   kart.setAttribute('aria-labelledby', 'fpBaslik');
   const baslik = el('h2', 'fp-baslik', t('foto.baslik', { konu: b.konuAdi }));
   baslik.id = 'fpBaslik';
+  const hedefMetni = eklemeHedefi(b.konuAdi);
+  const yer = el('p', 'fp-not ik-ekle-hedef', hedefMetni ?? '');
+  yer.hidden = !hedefMetni;
   const durum = el('p', 'fp-durum');
   durum.setAttribute('aria-live', 'polite');
   const liste = el('ol', 'fp-liste');
@@ -110,7 +121,7 @@ export function acFotoPanel(b: FotoPanelBaglam, dosyalar: File[]): void {
   const ekle = dugme('fp-ekle', t('ekleme.ekle'));
   const alt = el('div', 'fp-alt');
   alt.append(vazgec, ekle);
-  kart.append(baslik, durum, liste, arti, input, hedefSatir, not, alt);
+  kart.append(baslik, yer, durum, liste, arti, input, hedefSatir, not, alt);
   kok.append(kart);
   document.body.append(kok);
 

@@ -6,7 +6,7 @@ import { konuTasiBagla } from './ui/konuTasiAkisi';
 import { kitaptaTasi, konuTasiAcik, yolCevir } from './kitap/konuTasi';
 import type { TasiIsi } from './drive/konuTasiYaz';
 import { mesgulMu } from './defter/konuyaDosyaEkle';
-import { okuyucuYolTasi, konuSayfaIsiVar } from './okuma/Okuyucu';
+import { okuyucuYolTasi, konuSayfaIsiVar, okuyucuOturumDoldu, dosyaIkiTaraftaAcik } from './okuma/Okuyucu';
 import { readerYolTasi } from './ui/reader';
 import { yedekYolTasi } from './okuma/silinenSayfaDepo';
 import './styles.css';
@@ -395,12 +395,14 @@ async function konuYoluYerel(is: TasiIsi, esnek = false): Promise<boolean> {
     }
   }
   reading?.yolTasi(is.kitapId, is.eskiYol, is.yeniYol);
-  okuyucuYolTasi(is.kitapId, is.eskiYol, is.yeniYol);
+  tasiOtekiDe = okuyucuYolTasi(is.kitapId, is.eskiYol, is.yeniYol);   // D2-2 P6 (V4): both sides follow
   readerYolTasi(is.kitapId, is.eskiYol, is.yeniYol);
   agacGecersiz(); aramaPaneli.gecersizKil();
   return tam;
 }
 let icBaglanti: IcindekilerBaglantisi | null = null;
+// D2-2 P6 (V4): the last move's topic was open on both sides (its toast says the other side followed too)
+let tasiOtekiDe = false;
 
 // task 6.K5a-2: the queue and the panel's context in ui/icindekilerBaglami.ts (one refresh way for every write)
 function icindekilerKur(loc: DriveLocation | null): void {
@@ -450,7 +452,7 @@ function icindekilerKur(loc: DriveLocation | null): void {
       if (reading?.hasUnsaved) throw new Error(t('tasi.okuma'));
       if (await konuSayfaIsiVar(b.id, yol) || mesgulMu(id)) throw new Error(t('tasi.mesgul'));
     },
-    bildirim: geri => toast(t('tasi.bitti'), { etiket: t('genel.geriAl'), calistir: geri }),
+    bildirim: geri => { toast(t(tasiOtekiDe ? 'iki.tasi.otekiDe' : 'tasi.bitti'), { etiket: t('genel.geriAl'), calistir: geri }); tasiOtekiDe = false; },
     // Vazgeç of a stopped recovery: the same Book object takes kitap.json as it is in Drive now (read only)
     yenidenYukle: async id => {
       const b = data?.books.get(id), fileId = loc.bookFileIds.get(id);
@@ -479,6 +481,7 @@ const copAkisi = copAkisiKur({
   dosyaApi: driveDosyaCopApi,
   baglanti: () => icBaglanti,
   bekleyenKalem: bekleyenKalemIdleri,
+  otekiTaraftaAcik: dosyaIkiTaraftaAcik,   // D2-2 P6 (V16): the same file open on both sides
   bekleyenFoto: async () => (await bekleyenFotoDepo.hepsi()).map(k => k.konuKlasorId),
   oncesi: async () => { await reading?.flush(); await saver?.bekleyenleriYaz(); },
   mesgul: () => icKuyruk?.hasUnsaved ? t('kitaplik.icindekilerKaydediliyor') : null,
@@ -661,6 +664,7 @@ initUserBox({
   }
 });
 setSessionExpiredHandler(() => {
+  okuyucuOturumDoldu();   // D2-2 P6 (V13): B closes; its strokes wait on the device until the next sign-in
   updateUserBox({ kind: 'none' });
   olay({ tur: 'oturumDoldu', mesaj: t('kitaplik.oturumDoldu') });
 });

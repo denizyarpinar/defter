@@ -26,6 +26,9 @@ import { tahminKullan, tahminSadeceKalem } from './tahmin';
 // Task 6.H2b: points closer than 1 screen px are dropped (at most 0.5 pt: minStep), an event older than
 // the last one taken is dropped (EventOrder: the iPad sent some moves twice), the pen's up point ends the
 // stroke. A pen's flat pressure (a stylus without a sensor) is saved too: it is drawn at a constant width (cizgiSekli.ts).
+// Two books, D2-2 P5 (KARAR 4): with two readers one movement at a time. A stroke / eraser drag starts only when the
+// host's lock says yes (okuma/cizimKilidi.ts, one per page); it is given back when the movement ends or is dropped.
+// Refused (the other side is drawing): nothing starts here and the other side's stroke goes on untouched.
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -53,6 +56,9 @@ export interface PenHost {
   elModuDegisti(on: boolean): void;
   fingerPan(): boolean;            // two fingers should scroll the list (PDF mode, fingers draw)
   scroller: HTMLElement;
+  // D2-2 P5: the page's one-movement lock, for this side (absent: always free, as with one reader)
+  kilit?: { al(pointerId: number): boolean; birak(pointerId?: number): void };
+  kilitli?(): void;                // a movement was refused here: the other side is drawing
 }
 
 interface Live {
@@ -267,6 +273,7 @@ export class PenInput {
     const r = this.rub;
     if (r) {
       this.rub = null;
+      this.host.kilit?.birak(r.id);
       this.hideCursor();
       try { r.box.releasePointerCapture(r.id); } catch { /* already released */ }
       this.host.eraseCancel();
@@ -274,6 +281,7 @@ export class PenInput {
     const l = this.live;
     if (!l) return;
     this.live = null;
+    this.host.kilit?.birak(l.id);
     kalemOlcer?.bitir(null, null, l.pdf);
     cancelAnimationFrame(l.raf);
     l.svg.remove();
@@ -306,6 +314,8 @@ export class PenInput {
     const box = target.closest<HTMLElement>('.o-page');
     const page = box && this.host.pageAt(box);
     if (!box || !page) { olc?.reddet(e, box ? 'sayfa-hazir-degil' : 'sayfa-yok'); return; }   // not a PDF page, or its file is still loading / failed
+    // D2-2 P5: the other side is in the middle of a movement: nothing starts here (KARAR 4)
+    if (this.host.kilit && !this.host.kilit.al(e.pointerId)) { olc?.reddet(e, 'oteki-taraf-ciziyor'); this.host.kilitli?.(); return; }
     e.preventDefault();
     try { box.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
 
@@ -396,6 +406,7 @@ export class PenInput {
     if (r && r.id === e.pointerId) {
       if (!ok) { this.cancel(); return; }
       this.rub = null;
+      this.host.kilit?.birak(r.id);
       if (e.pointerType === 'touch') this.hideCursor();   // a finger doesn't hover
       this.host.eraseEnd();
       return;
@@ -410,6 +421,7 @@ export class PenInput {
     } else kalemOlcer?.cift();
     kalemOlcer?.bitir(e, 'u', l.pdf);
     this.live = null;
+    this.host.kilit?.birak(l.id);
     cancelAnimationFrame(l.raf);
     l.svg.remove();
     // a single tap is a dot: one point

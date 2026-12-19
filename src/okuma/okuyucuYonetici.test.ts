@@ -25,6 +25,23 @@ it('D1-4: arrows route only to the last touched side; contents B also receives i
   expect(m.bIcindekilerTus).toHaveBeenCalledExactlyOnceWith(e);
 });
 
+// D2-2 (9d): the line between the books (ortaCizgi.ts) keeps its axis keys; the manager turns no page for them
+it("9d: a key on the focused line (.ik-cizgi) of its own axis stays with the line; the other axis, modifiers, other keys and a hidden line go on", () => {
+  const a = taraf(), b = taraf();
+  const m = new OkuyucuYonetici({ a, b }, { sonTarafKapandi: vi.fn() });
+  const cizgi = (yon: string | null, ek: { className?: string; hidden?: boolean } = {}) => ({ className: 'ik-cizgi', hidden: false, ...ek, getAttribute: (n: string) => n === 'aria-orientation' ? yon : null });
+  const tus = (key: string, target: unknown, ek: Partial<KeyboardEvent> = {}) => ({ key, target, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...ek }) as KeyboardEvent;
+  const dikey = cizgi('vertical'), yatay = cizgi('horizontal');
+  for (const e of [tus('ArrowLeft', dikey), tus('ArrowRight', dikey), tus('ArrowUp', yatay), tus('ArrowDown', yatay), tus('ArrowLeft', cizgi(null))]) m.keydown(e);
+  expect(a.keydown).not.toHaveBeenCalled();
+  const gecen = [tus('ArrowUp', dikey), tus('ArrowLeft', yatay), tus('ArrowLeft', dikey, { shiftKey: true }), tus('ArrowRight', dikey, { ctrlKey: true }),
+    tus('Escape', dikey), tus('PageDown', dikey), tus('ArrowLeft', cizgi('vertical', { hidden: true })), tus('ArrowLeft', { className: 'o-page', getAttribute: () => null }),
+    tus('ArrowLeft', cizgi('vertical', { className: 'ik-cizgi-serit' })), tus('ArrowLeft', null)];
+  for (const e of gecen) m.keydown(e);
+  expect(a.keydown).toHaveBeenCalledTimes(gecen.length);
+  expect(b.keydown).not.toHaveBeenCalled();
+});
+
 it('D1-4 K120d: same book writes only from the last touched side; different books both write', () => {
   const a = { ...taraf(), kitapId: () => 'same' }, b = { ...taraf(), kitapId: () => 'same' };
   const m = new OkuyucuYonetici({ a, b }, { sonTarafKapandi: vi.fn() });
@@ -317,22 +334,22 @@ it('D1-1 d: a closed other side gets no resize; the focused side always does (as
 
 // ---- D2-0: B's limits feature by feature (TarafKapali), the flag, the write-queue event ----
 
-it("D2-0 KARAR 6: the flag keeps everything off in B (slice 1's kisitli: true); frozen, one place", () => {
-  const hepsi: TarafKapali = { kalem: true, arama: true, yakinlasma: false, driveYaz: true };
+it('D2-0 KARAR 6 / D2-2 merge: the flag turns everything on in B (D2-1 zoom, D2-2 pen, search, Drive); frozen, one place', () => {
+  const hepsi: TarafKapali = { kalem: false, arama: false, yakinlasma: false, driveYaz: false };
   expect(B_KAPALI).toEqual(hepsi);
   expect(Object.keys(B_KAPALI).sort()).toEqual(['arama', 'driveYaz', 'kalem', 'yakinlasma']);
   expect(Object.isFrozen(B_KAPALI)).toBe(true);
-  expect(() => { (B_KAPALI as TarafKapali).kalem = false; }).toThrow();
-  expect(B_KAPALI.kalem).toBe(true);
+  expect(() => { (B_KAPALI as TarafKapali).kalem = true; }).toThrow();
+  expect(B_KAPALI.kalem).toBe(false);
 });
 
 it('D2-0: bKapali() is the flag; a part turns one feature on in its test without touching the flag', () => {
   expect(bKapali()).toEqual(B_KAPALI);
   expect(bKapali()).not.toBe(B_KAPALI);
   expect(Object.isFrozen(bKapali())).toBe(true);
-  expect(bKapali({ yakinlasma: false })).toEqual({ kalem: true, arama: true, yakinlasma: false, driveYaz: true });
-  expect(bKapali({ kalem: false, arama: false })).toEqual({ kalem: false, arama: false, yakinlasma: false, driveYaz: true });
-  expect(B_KAPALI).toEqual({ kalem: true, arama: true, yakinlasma: false, driveYaz: true });
+  expect(bKapali({ kalem: true })).toEqual({ kalem: true, arama: false, yakinlasma: false, driveYaz: false });
+  expect(bKapali({ kalem: true, arama: true })).toEqual({ kalem: true, arama: true, yakinlasma: false, driveYaz: false });
+  expect(B_KAPALI).toEqual({ kalem: false, arama: false, yakinlasma: false, driveYaz: false });
 });
 
 it('D2-0: the write queue\'s steps reach the service as `yazimDurumu` once its page listeners are bound (nobody tells one yet)', () => {

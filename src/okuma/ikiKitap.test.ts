@@ -129,7 +129,7 @@ function sahteB(m: OkuyucuYonetici): SahteB {
 }
 const sahteA = (): YonetilenTaraf & { open: boolean } => ({ open: true, isOkuyucuOpen() { return this.open; }, keydown: vi.fn(), resize: vi.fn() });
 
-function kur(olcu: Olcu = { w: 1180, h: 820 }, servis: Pick<OkuyucuServis, 'sonTarafKapandi'> = { sonTarafKapandi: vi.fn() }) {
+function kur(olcu: Olcu = { w: 1180, h: 820 }, servis: Pick<OkuyucuServis, 'sonTarafKapandi'> = { sonTarafKapandi: vi.fn() }, darKapat?: boolean) {
   const s = sahne();
   const a = sahteA();
   const m = new OkuyucuYonetici({ a }, servis);
@@ -138,7 +138,7 @@ function kur(olcu: Olcu = { w: 1180, h: 820 }, servis: Pick<OkuyucuServis, 'sonT
   const o = { ...olcu };
   let kurulum = 0;
   const kabuk = new IkiKitapKabugu<SahteB>({
-    belge: s.belge, yonetici: m, yer: () => null, olcu: () => o,
+    belge: s.belge, yonetici: m, yer: () => null, olcu: () => o, darKapat,
     kur: () => { kurulum++; return { taraf: b, kitap: { readerShell: vi.fn() } }; },
   });
   return { ...s, a, m, b, o, kabuk, kurulum: () => kurulum };
@@ -232,6 +232,29 @@ describe('B shell', () => {
     expect(ikiKitapAcik()).toBe(false);
   });
 
+  // D2-2 P6 (9a; Okuyucu.ts gives darKapat = B's Drive buttons on): 820 → 390 closes B like its ×, the same screen
+  // as opening at 390 (no B, no button, no class); 390 → 820 again: the button is back, B is not, A is untouched.
+  it('9a: with darKapat a phone width closes B (its close, once); widening again shows the button, not B; A stays open', () => {
+    const servis = { sonTarafKapandi: vi.fn() };
+    const k = kur({ w: 820, h: 1180 }, servis, true);
+    k.kabuk.bagla();
+    k.kabuk.goster(); k.b.open = true;
+    expect([...k.app.classList.set]).toEqual(['ik-ust']);
+    const kapat = vi.spyOn(k.b, 'closeOkuyucu');
+    Object.assign(k.o, { w: 390, h: 844 }); k.m.resize();
+    expect(kapat).toHaveBeenCalledTimes(1);
+    expect(k.b.open).toBe(false);
+    expect([k.kabuk.acik, ikiKitapAcik(), [...k.app.classList.set], k.readerB()!.hidden, k.dugme.hidden]).toEqual([false, false, [], true, true]);
+    const ilk = kur({ w: 390, h: 844 }); ilk.kabuk.bagla();   // opening narrow from scratch: the same screen
+    expect([ilk.kabuk.acik, [...ilk.app.classList.set], ilk.dugme.hidden]).toEqual([false, [], true]);
+    k.m.resize(); expect(kapat).toHaveBeenCalledTimes(1);   // once
+    Object.assign(k.o, { w: 820, h: 1180 }); k.m.resize();
+    expect([k.kabuk.acik, [...k.app.classList.set], k.dugme.hidden, k.a.open]).toEqual([false, [], false, true]);
+    expect(k.a.keydown).not.toHaveBeenCalled();
+    expect(k.kabuk.goster()).toBe(k.b);   // it opens again on a press, built once
+    expect(k.kurulum()).toBe(1);
+  });
+
   it('a phone: no button and B is never built', () => {
     const k = kur({ w: 390, h: 844 });
     k.kabuk.bagla();
@@ -275,6 +298,8 @@ it("B opened and closed while A has a dirty pen file: the file stays in the mode
 });
 
 // ---- B's limits (slice 1: kisitli; D2-0: kapali.*, from ikiKitapBayrak.ts) ----
+// D2-2 merge: the flag turned everything on in B; "B with limits" is now built explicitly (the flag before D2-2).
+const ESKI_KAPALI = bKapali({ kalem: true, arama: true, driveYaz: true });
 
 describe('B (kapali)', () => {
   it('the 8 buttons stay hidden whatever the side sets after a topic / material change', () => {
@@ -301,7 +326,7 @@ describe('B (kapali)', () => {
   }
 
   it('Ctrl+F opens no search in B (the browser box stays shut); A opens it as before', async () => {
-    const b = await keydown(B_KAPALI);
+    const b = await keydown(ESKI_KAPALI);
     const e = b.tus('f');
     b.taraf.keydown(e);
     expect(b.ac).not.toHaveBeenCalled();
@@ -312,12 +337,20 @@ describe('B (kapali)', () => {
   });
 
   it("the pen's undo key does nothing in B; in A as before", async () => {
-    const b = await keydown(B_KAPALI);
+    const b = await keydown(ESKI_KAPALI);
     b.taraf.keydown(b.tus('z'));
     expect(b.undoRedo).not.toHaveBeenCalled();
     const a = await keydown();
     a.taraf.keydown(a.tus('z'));
     expect(a.undoRedo).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('merged flag (B_KAPALI, D2-2): Ctrl+F opens B\'s own search and Ctrl+Z undoes in B, as in A', async () => {
+    const b = await keydown(B_KAPALI);
+    b.taraf.keydown(b.tus('f'));
+    b.taraf.keydown(b.tus('z'));
+    expect(b.ac).toHaveBeenCalledTimes(1);
+    expect(b.undoRedo).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   function zoom(mode: 'pdf' | 'kitap', kapali: boolean) {
@@ -375,15 +408,16 @@ describe('D2-0: kapali.* is slice 1 kisitli, feature by feature', () => {
   }
 
   it("B_KAPALI hides slice 1's 8 buttons in the same order; A (no kapali) hides none", () => {
-    expect(gizliListesi(B_KAPALI)).toEqual(SEKIZ);
+    expect(gizliListesi(ESKI_KAPALI)).toEqual(SEKIZ);
     expect(gizliListesi()).toEqual([]);
+    expect(gizliListesi(B_KAPALI)).toEqual([]);   // merged flag (D2-2): B hides none of the 8
   });
 
   it('each feature hides only its own buttons (a part turning one on in its test)', () => {
-    expect(gizliListesi(bKapali({ kalem: false }))).toEqual(SEKIZ.filter(x => x !== 'penBtn'));
-    expect(gizliListesi(bKapali({ arama: false }))).toEqual(SEKIZ.filter(x => x !== 'araBtn'));
-    expect(gizliListesi(bKapali({ driveYaz: false }))).toEqual(['penBtn', 'araBtn']);
-    expect(gizliListesi(bKapali({ yakinlasma: false }))).toEqual(SEKIZ);
+    expect(gizliListesi({ ...ESKI_KAPALI, kalem: false })).toEqual(SEKIZ.filter(x => x !== 'penBtn'));
+    expect(gizliListesi({ ...ESKI_KAPALI, arama: false })).toEqual(SEKIZ.filter(x => x !== 'araBtn'));
+    expect(gizliListesi({ ...ESKI_KAPALI, driveYaz: false })).toEqual(['penBtn', 'araBtn']);
+    expect(gizliListesi({ ...ESKI_KAPALI, yakinlasma: false })).toEqual(SEKIZ);
     expect(gizliListesi(bKapali({ kalem: false, arama: false, yakinlasma: false, driveYaz: false }))).toEqual([]);
   });
 
@@ -402,10 +436,11 @@ describe('D2-0: kapali.* is slice 1 kisitli, feature by feature', () => {
   }
 
   it('Ctrl+F follows kapali.arama, Ctrl+Z kapali.kalem', async () => {
-    expect(await keydown(B_KAPALI)).toEqual({ arama: 0, geriAl: 0 });
-    expect(await keydown(bKapali({ arama: false }))).toEqual({ arama: 1, geriAl: 0 });
-    expect(await keydown(bKapali({ kalem: false }))).toEqual({ arama: 0, geriAl: 1 });
+    expect(await keydown(ESKI_KAPALI)).toEqual({ arama: 0, geriAl: 0 });
+    expect(await keydown({ ...ESKI_KAPALI, arama: false })).toEqual({ arama: 1, geriAl: 0 });
+    expect(await keydown({ ...ESKI_KAPALI, kalem: false })).toEqual({ arama: 0, geriAl: 1 });
     expect(await keydown()).toEqual({ arama: 1, geriAl: 1 });
+    expect(await keydown(B_KAPALI)).toEqual({ arama: 1, geriAl: 1 });   // merged flag (D2-2): B as A
   });
 
   it('the pen and zoom gates read kapali.*; no kisitli is left; B is built from the flag', () => {
@@ -453,16 +488,21 @@ describe('D2-0: the empty hooks', () => {
     expect(erisim).toEqual([]);
   });
 
-  it('cizimKilidi is always free: both sides may draw at once, nobody owns it', () => {
-    for (const k of [cizimKilidi, cizimKilidiYap()]) {
-      expect(k.al('a', 1)).toBe(true);
-      expect(k.sahibi).toBeNull();
-      expect(k.serbest('b')).toBe(true);
-      expect(k.al('b', 2)).toBe(true);
-      expect(k.serbest('a')).toBe(true);
-      k.birak('a', 1); k.birak('b');
-      expect(k.sahibi).toBeNull();
-    }
+  it('cizimKilidi (D2-2 P5, KARAR 4): one movement at a time; the other side is refused until the holder gives it back', () => {
+    expect(cizimKilidi.sahibi).toBeNull();
+    const k = cizimKilidiYap();
+    expect(k.al('a', 1)).toBe(true);
+    expect(k.sahibi).toBe('a');
+    expect(k.serbest('b')).toBe(false);
+    expect(k.al('b', 2)).toBe(false);
+    expect(k.serbest('a')).toBe(true);
+    k.birak('b');
+    expect(k.sahibi).toBe('a');
+    k.birak('a', 1);
+    expect(k.sahibi).toBeNull();
+    expect(k.al('b', 2)).toBe(true);
+    k.birak('b');
+    expect(k.sahibi).toBeNull();
   });
 
   it('yazimSirasi (D2-1 P1): jobs of one file run one after another, an error does not block the next; the steps are told', async () => {

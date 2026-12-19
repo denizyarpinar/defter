@@ -39,6 +39,8 @@ export interface CopAkisiGirdisi {
   dosyaApi: DosyaCopDrive;
   baglanti: () => IcindekilerBaglantisi | null;
   bekleyenKalem: () => Promise<string[]>;      // file ids
+  // D2-2 P6 (V16): the file is on screen in both books (Okuyucu.ts dosyaIkiTaraftaAcik); absent: one book only
+  otekiTaraftaAcik?: (fileId: string) => boolean;
   bekleyenFoto: () => Promise<string[]>;       // the topic folder of each waiting photo record
   oncesi: () => Promise<void>;                 // shelves / reading state / cover waiting: written first
   mesgul: () => string | null;                 // something else is being written (no trash now)
@@ -58,6 +60,7 @@ export interface DosyaCopIstegi {
 }
 
 const GERI_AL_MS = 8000;
+const OTEKI_UYARI_MS = 9000;   // D2-2 P6: the long "open in the other book too" warning (read while the dialog waits)
 const YENILEME_SONRASI_MS = 4000;
 const IZ_UZUNLUK = 6;
 const olaylar: string[] = [];
@@ -170,6 +173,13 @@ export function copAkisiKur(g: CopAkisiGirdisi) {
 
   // ---- task 6.K6b: the reader's open file ----
 
+  // D2-2 P6 (V16): the target's files that are on screen in both books and have strokes not in Drive yet
+  function otekiBekleyen(h: DosyaCopHedefi, kalem: readonly string[], yukleniyor: (id: string) => boolean): number {
+    const acik = g.otekiTaraftaAcik;
+    if (!acik) return 0;
+    return [h.dosya.id, ...(h.cozum ? [h.cozum.id] : [])].filter(id => acik(id) && (kalem.includes(id) || yukleniyor(id))).length;
+  }
+
   function dosya(d: DosyaCopIstegi): void {
     const loc = g.loc(), b = d.kitap, h = d.hedef;
     if (!loc || !g.kilitAcik()) return;
@@ -199,6 +209,10 @@ export function copAkisiKur(g: CopAkisiGirdisi) {
           g.bekleyenFoto().catch(() => [] as string[])
         ]);
         const n = dosyaCopSayimi({ hedef: h, konuKlasorId: d.konuKlasorId, kalemIdleri: kalem, fotoKonulari: foto, yukleniyor: d.kalemYukleniyor });
+        // D2-2 P6 (V16): the count above is the device's and the shared pen queue's, so it has the other book's
+        // waiting strokes too; when that book shows the file now, the warning says so (they stay on the device)
+        const oteki = otekiBekleyen(h, kalem, d.kalemYukleniyor);
+        if (!n.engel && oteki > 0) toast(dilT('iki.cop.otekiBekleyen', { n: oteki }), undefined, OTEKI_UYARI_MS);
         return { konu: 0, dosya: 1, bekleyen: n.bekleyen, ...(n.engel ? { engel: engelFoto() } : {}) };
       },
       calistir: async cozumDahil => {

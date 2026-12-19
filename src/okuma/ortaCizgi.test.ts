@@ -366,11 +366,17 @@ describe('the line: double tap, keys', () => {
     expect(k.cizgi.getAttribute('aria-valuetext')).toBe('Üst %60, alt %40');
   });
 
-  it('the manager\'s keydown is moved behind ours once, not doubled; the undo leaves it there', () => {
+  // D2-2 (9d): no listener is moved any more. The manager's stays first (as added by A's initOkuyucu) and leaves the
+  // line's axis keys to ours (okuyucuYonetici.ts, the target .ik-cizgi); the undo takes only ours off.
+  it('9d: the manager\'s keydown stays first, ours comes after it once; the manager leaves the line\'s keys; the undo leaves it there', () => {
     const k = kur();
     const keydowns = () => k.pencere.liste.filter(l => l.type === 'keydown');
-    expect(keydowns().map(l => l.f === k.yonetici.keydown)).toEqual([false, true]);
+    expect(keydowns().map(l => l.f === k.yonetici.keydown)).toEqual([true, false]);
     expect(keydowns().every(l => l.capture)).toBe(true);
+    k.bAc(); k.cizgi.focus();
+    const e = k.pencere.tus('ArrowLeft', k.cizgi);
+    expect([ikiKitapOrani(), e.defaultPrevented, e.durdu]).toEqual([0.45, true, true]);
+    expect(k.a.keydown).not.toHaveBeenCalled();
     k.birak();
     expect(keydowns().map(l => l.f)).toEqual([k.yonetici.keydown]);
   });

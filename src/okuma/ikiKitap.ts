@@ -122,6 +122,9 @@ export interface KabukSecenek<T extends KabukTarafi> {
   // B and its contents book on the cloned #readerB (built once)
   kur(kok: HTMLElement): { taraf: T; kitap: { readerShell(on: boolean): void; hideContents?(): void } };
   olcu?: () => Olcu;
+  // D2-2 P6 (9a, behind kapali.driveYaz): a window that becomes too small for two books (a phone width) closes B
+  // like its ×, so the screen is what opening there gives (no B, no line). Absent: B stays open (slice 1).
+  darKapat?: boolean;
 }
 
 export class IkiKitapKabugu<T extends KabukTarafi> {
@@ -172,8 +175,14 @@ export class IkiKitapKabugu<T extends KabukTarafi> {
   };
 
   // The window changed while B is open: B stays open (also on a phone width), only the layout follows.
+  // D2-2 (9a): with darKapat a phone width closes B (its records go to the device, its upload goes on, as with ×);
+  // A keeps its book and page, and a wider window later does not bring B back.
   boyutDegisti = (): void => {
-    if (bAcik) this.sinif(this.duzen() ?? this.yonuKendin());
+    if (bAcik) {
+      const d = this.duzen();
+      if (d === null && this.s.darKapat) { this.gizle(); return; }
+      this.sinif(d ?? this.yonuKendin());
+    }
     this.dugmeyiYenile();
   };
 

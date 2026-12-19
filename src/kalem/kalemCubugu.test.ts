@@ -24,7 +24,7 @@ describe('E-1 toolbar', () => {
   });
 });
 import { validateStroke } from './cizgi';
-import { COLORS, DEFAULT_PREFS, HL_OPACITY, SIZES, parsePrefs, saveButton, saveStatus, strokeStyle, type SaveView, type ToolbarState } from './kalemCubugu';
+import { B_KEY, B_PEN_COLOR, COLORS, DEFAULT_PREFS, DEFAULT_PREFS_B, HL_OPACITY, SIZES, defaultPrefs, loadPrefs, parsePrefs, saveButton, saveStatus, strokeStyle, type SaveView, type ToolbarState } from './kalemCubugu';
 
 // Task 4.6: the remembered pen choice
 
@@ -145,5 +145,49 @@ describe('saveStatus / saveButton', () => {
       expect(html.replace(/<span class="(o-tdurum|o-tipucu)[^"]*" title="[^"]+"><span class="o-uzun">.+?<\/span><span class="o-kisa">[^<]+<\/span><\/span>/g, '')).toBe('');
       for (const p of pills) expect(p[4].length).toBeLessThanOrEqual(13);
     }
+  });
+});
+
+// Two books, D2-2 P5 (KARAR 1): each side its own pen; B starts blue
+describe('the pen per side: A defter.kalem, B defter.kalem.b (blue by default)', () => {
+  const depo = (kayitli: Record<string, string>) => {
+    const getItem = vi.fn((k: string) => kayitli[k] ?? null);
+    vi.stubGlobal('localStorage', { getItem, setItem: vi.fn() });
+    return getItem;
+  };
+
+  it("B's default pen is the palette's blue; A's stays black; everything else is the same", () => {
+    expect(B_KEY).toBe('defter.kalem.b');
+    expect(B_PEN_COLOR).toBe('#1d3a8a');
+    expect(COLORS.kalem.some(([c]) => c === B_PEN_COLOR)).toBe(true);   // a colour of the bar (a dot is on)
+    expect(DEFAULT_PREFS_B).toEqual({ ...DEFAULT_PREFS, renk: { kalem: '#1d3a8a', fosforlu: DEFAULT_PREFS.renk.fosforlu } });
+    expect(defaultPrefs()).toBe(DEFAULT_PREFS);
+    expect(defaultPrefs('defter.kalem')).toBe(DEFAULT_PREFS);
+    expect(defaultPrefs('defter.kalem.b')).toBe(DEFAULT_PREFS_B);
+    expect(DEFAULT_PREFS.renk.kalem).toBe('#222222');   // A unchanged
+  });
+
+  it('nothing saved: A draws black, B blue (strokeStyle)', () => {
+    const getItem = depo({});
+    expect(strokeStyle(loadPrefs()).renk).toBe('#222222');
+    expect(strokeStyle(loadPrefs('defter.kalem.b')).renk).toBe('#1d3a8a');
+    expect(getItem.mock.calls.map(c => c[0])).toEqual(['defter.kalem', 'defter.kalem.b']);
+  });
+
+  it("each side keeps its own choice; a choice in one never changes the other's", () => {
+    depo({ 'defter.kalem': JSON.stringify({ arac: 'kalem', renk: { kalem: '#e02020' } }), 'defter.kalem.b': JSON.stringify({ arac: 'fosforlu', renk: { kalem: '#2f7a46', fosforlu: '#7cc4f5' } }) });
+    expect(loadPrefs().renk.kalem).toBe('#e02020');
+    expect(loadPrefs(B_KEY)).toMatchObject({ arac: 'fosforlu', renk: { kalem: '#2f7a46', fosforlu: '#7cc4f5' } });
+    depo({ 'defter.kalem': JSON.stringify({ renk: { kalem: '#7b2fbf' } }) });
+    expect(loadPrefs(B_KEY).renk.kalem).toBe('#1d3a8a');   // only A chose: B still blue
+  });
+
+  it("a broken or unknown B value falls back to B's default (field by field), A's to A's", () => {
+    expect(parsePrefs('{bozuk', DEFAULT_PREFS_B)).toEqual(DEFAULT_PREFS_B);
+    expect(parsePrefs(JSON.stringify({ renk: { kalem: '#ff0000' }, boy: { kalem: 2 } }), DEFAULT_PREFS_B)).toEqual({ ...DEFAULT_PREFS_B, boy: { ...DEFAULT_PREFS_B.boy, kalem: 2 } });
+    expect(parsePrefs(JSON.stringify({ renk: { kalem: '#ff0000' } }))).toEqual(DEFAULT_PREFS);
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('gizli pencere'); } });
+    expect(loadPrefs(B_KEY)).toEqual(DEFAULT_PREFS_B);
+    expect(loadPrefs()).toEqual(DEFAULT_PREFS);
   });
 });

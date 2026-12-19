@@ -1072,4 +1072,12 @@ export const tr = {
   'olcum.bellek.gorunur': 'görünür',
   'olcum.bellek.birakilan': 'Bırakılan',
   'olcum.bellek.yakinlik': 'Yakınlık',
+  'olcum.dokunma': 'Dokunma',
+  'olcum.dokunmaGunlugu': 'Dokunma günlüğü',
+  'olcum.kucult': 'Ölçüm kutusunu küçült',
+  'olcum.sifirlandi': 'Sıfırlandı',
+  'olcum.sonOlcum': 'Son ölçüm',
+  'olcum.kalem.bos': 'Henüz kalem çizgisi yok.',
+  'olcum.dokunma.bos': 'Henüz dokunma yok.',
+  'olcum.dokunma.son': 'Son {n} dokunuş, yeni olan üstte',
 } as const;
