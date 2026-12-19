@@ -766,18 +766,36 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
   .o-yanina { min-width: 42px; padding: 0 10px }
   .o-yanina span { display: none }
 }
-/* B open: fixed halves (left / right, iPad portrait top / bottom); no class, no change (B closed, no lock).
-   The A/B pair first (equal specificity, A5), then B's own half */
-#app.ik-yan :is(#reader, #readerB) { right: 50% }
-#app.ik-yan #readerB { left: 50%; right: 0 }
-#app.ik-ust :is(#reader, #readerB) { bottom: 50% }
-#app.ik-ust #readerB { top: 50%; bottom: 0 }
-/* D1-4: swap only positions; canvas nodes and sizes stay unchanged. */
+/* B open: the halves (left / right, iPad portrait top / bottom); no class, no change (B closed, no lock).
+   The A/B pair first (equal specificity, A5), then B's own half.
+   D2-1 P2: A's share is --ik-kutu = --ik-oran on #app (ortaCizgi.ts, 0.3 - 0.7; absent: 50 %, as before). While the
+   line is dragged (.ik-suruk) the boxes keep the share they had (--ik-oran0): nothing is laid out again until release */
+#app:is(.ik-yan, .ik-ust) { --ik-kutu: var(--ik-oran, .5) }
+#app.ik-suruk { --ik-kutu: var(--ik-oran0, .5) }
+#app.ik-yan :is(#reader, #readerB) { right: calc((1 - var(--ik-kutu)) * 100%) }
+#app.ik-yan #readerB { left: calc(var(--ik-kutu) * 100%); right: 0 }
+#app.ik-ust :is(#reader, #readerB) { bottom: calc((1 - var(--ik-kutu)) * 100%) }
+#app.ik-ust #readerB { top: calc(var(--ik-kutu) * 100%); bottom: 0 }
+/* D1-4: swap only positions; canvas nodes and sizes stay unchanged (A keeps its share on the other side). */
 #readerB { transition: none } /* B opens only through the 300 ms animation below; reduced motion is instant. */
-#app.ik-yan.ik-takas :is(#reader, #readerB):not(#readerB) { left: 50%; right: 0 }
-#app.ik-yan.ik-takas #readerB { left: 0; right: 50% }
-#app.ik-ust.ik-takas :is(#reader, #readerB):not(#readerB) { top: 50%; bottom: 0 }
-#app.ik-ust.ik-takas #readerB { top: 0; bottom: 50% }
+#app.ik-yan.ik-takas :is(#reader, #readerB):not(#readerB) { left: calc((1 - var(--ik-kutu)) * 100%); right: 0 }
+#app.ik-yan.ik-takas #readerB { left: 0; right: calc(var(--ik-kutu) * 100%) }
+#app.ik-ust.ik-takas :is(#reader, #readerB):not(#readerB) { top: calc((1 - var(--ik-kutu)) * 100%); bottom: 0 }
+#app.ik-ust.ik-takas #readerB { top: 0; bottom: calc(var(--ik-kutu) * 100%) }
+/* D2-1 P2, the drag: each half is clipped on its inner edge to the live split (--ik-g: both halves' length, px);
+   the growing side's strip, laid out only on release, shows the desk (.ik-cizgi::before) */
+#app.ik-suruk { --ik-kesA: max(0px, calc((var(--ik-oran0, .5) - var(--ik-oran, .5)) * var(--ik-g, 0px)));
+  --ik-kesB: max(0px, calc((var(--ik-oran, .5) - var(--ik-oran0, .5)) * var(--ik-g, 0px))) }
+#app.ik-suruk.ik-yan :is(#reader, #readerB):not(#readerB) { clip-path: inset(0 var(--ik-kesA) 0 0) }
+#app.ik-suruk.ik-yan #readerB { clip-path: inset(0 0 0 var(--ik-kesB)) }
+#app.ik-suruk.ik-yan.ik-takas :is(#reader, #readerB):not(#readerB) { clip-path: inset(0 0 0 var(--ik-kesA)) }
+#app.ik-suruk.ik-yan.ik-takas #readerB { clip-path: inset(0 var(--ik-kesB) 0 0) }
+#app.ik-suruk.ik-ust :is(#reader, #readerB):not(#readerB) { clip-path: inset(0 0 var(--ik-kesA) 0) }
+#app.ik-suruk.ik-ust #readerB { clip-path: inset(var(--ik-kesB) 0 0 0) }
+#app.ik-suruk.ik-ust.ik-takas :is(#reader, #readerB):not(#readerB) { clip-path: inset(var(--ik-kesA) 0 0 0) }
+#app.ik-suruk.ik-ust.ik-takas #readerB { clip-path: inset(0 0 var(--ik-kesB) 0) }
+#app.ik-suruk { cursor: col-resize; user-select: none; -webkit-user-select: none }
+#app.ik-suruk.ik-ust { cursor: row-resize }
 #readerB .o-yer, #readerB .ik-bkapat, #readerB #oCloseB { position: relative; flex: none; box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center }
 #readerB .o-yer svg { width: 22px; height: 22px }
 #readerB .ik-bkapat { font-size: 24px }
@@ -788,8 +806,8 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 #app.ik-acilis.ik-yan :is(#reader, #readerB):not(#readerB) { animation-name: ik-a-yan }
 #app.ik-acilis.ik-ust :is(#reader, #readerB):not(#readerB) { animation-name: ik-a-ust }
 #app.ik-acilis #readerB { animation-name: ik-b-ac }
-@keyframes ik-a-yan { from { transform: scaleX(2) } to { transform: scaleX(1) } }
-@keyframes ik-a-ust { from { transform: scaleY(2) } to { transform: scaleY(1) } }
+@keyframes ik-a-yan { from { transform: scaleX(calc(1 / var(--ik-kutu, .5))) } to { transform: scaleX(1) } }   /* full width to A's share */
+@keyframes ik-a-ust { from { transform: scaleY(calc(1 / var(--ik-kutu, .5))) } to { transform: scaleY(1) } }
 @keyframes ik-b-ac { from { opacity: 0; transform: translateX(24px) } to { opacity: 1; transform: translateX(0) } }
 @media (prefers-reduced-motion: reduce) { #app.ik-acilis :is(#reader, #readerB) { animation-duration: 0s } }
 /* the thin line on B's inner edge (mockup .ik-cizgi, Klasik colours), over B's own padding, under no button */
@@ -798,6 +816,46 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 #app.ik-ust #readerB::before { left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
 #app.ik-yan.ik-takas #readerB::before { left: auto; right: 0 }
 #app.ik-ust.ik-takas #readerB::before { top: auto; bottom: 0 }
+#app.ik-suruk #readerB::before { display: none }   /* while dragging the line is drawn where it is (.ik-cizgi::after) */
+/* D2-1 P2: the line between the books (ortaCizgi.ts; role="separator", focusable). The element is 44 px across and
+   lets presses through; a 10 px strip over B's own edge line and the grip in the middle (44 x 96) take them.
+   Shown only with B (hidden attribute), not while B opens. */
+.ik-cizgi { display: none }
+#app:is(.ik-yan, .ik-ust) .ik-cizgi:not([hidden]) { display: block; position: fixed; z-index: 41; pointer-events: none; outline: none; touch-action: none }
+#app.ik-yan .ik-cizgi { top: 0; bottom: 0; width: 44px; left: calc(var(--ik-oran, .5) * 100% - 22px) }
+#app.ik-yan.ik-takas .ik-cizgi { left: calc((1 - var(--ik-oran, .5)) * 100% - 22px) }
+#app.ik-ust .ik-cizgi { left: 0; right: 0; height: 44px; top: calc(var(--ik-oran, .5) * 100% - 22px) }
+#app.ik-ust.ik-takas .ik-cizgi { top: calc((1 - var(--ik-oran, .5)) * 100% - 22px) }
+#app.ik-acilis .ik-cizgi { visibility: hidden }
+.ik-cizgi > span { position: absolute; pointer-events: auto; touch-action: none }
+#app.ik-yan .ik-cizgi > span { cursor: col-resize }
+#app.ik-ust .ik-cizgi > span { cursor: row-resize }
+#app.ik-yan .ik-cizgi-serit { top: 0; bottom: 0; left: 22px; width: 10px }
+#app.ik-yan.ik-takas .ik-cizgi-serit { left: 12px }
+#app.ik-ust .ik-cizgi-serit { left: 0; right: 0; top: 22px; height: 10px }
+#app.ik-ust.ik-takas .ik-cizgi-serit { top: 12px }
+#app.ik-yan .ik-cizgi-tutamak { left: 0; width: 44px; top: calc(50% - 48px); height: 96px }
+#app.ik-ust .ik-cizgi-tutamak { top: 0; height: 44px; left: calc(50% - 48px); width: 96px }
+/* the grip: a short thick piece of B's edge line in the Klasik colours, drawn on B's side only (opaque, square, no
+   shadow: A's pixels never change because of it, e.g. while B's contents drawer moves under it) */
+.ik-cizgi-tutamak::before { content: ''; position: absolute; box-sizing: border-box; background: #2a1f17; border: 1px solid #776d63; transition: background-color .15s }
+#app.ik-yan .ik-cizgi-tutamak::before { left: 22px; width: 8px; top: calc(50% - 26px); height: 52px }
+#app.ik-yan.ik-takas .ik-cizgi-tutamak::before { left: 14px }
+#app.ik-ust .ik-cizgi-tutamak::before { top: 22px; height: 8px; left: calc(50% - 26px); width: 52px }
+#app.ik-ust.ik-takas .ik-cizgi-tutamak::before { top: 14px }
+.ik-cizgi-tutamak:hover::before, #app.ik-suruk .ik-cizgi-tutamak::before { background: #4a3a2c }
+.ik-cizgi:focus-visible .ik-cizgi-tutamak::before { outline: 2px solid var(--accent); outline-offset: 3px }
+/* while dragging: the line itself, and the desk under the strip the growing side gets on release (between the
+   line and the halves' kept edge) */
+#app.ik-suruk .ik-cizgi::after { content: ''; position: absolute; pointer-events: none }
+#app.ik-suruk.ik-yan .ik-cizgi::after { top: 0; bottom: 0; left: 19px; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-suruk.ik-ust .ik-cizgi::after { left: 0; right: 0; top: 19px; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
+#app.ik-suruk .ik-cizgi::before { content: ''; position: fixed; z-index: -1; pointer-events: none; background: linear-gradient(180deg, var(--desk), var(--desk2)) }
+#app.ik-suruk.ik-yan .ik-cizgi::before { top: 0; bottom: 0; left: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%); right: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%) }
+#app.ik-suruk.ik-yan.ik-takas .ik-cizgi::before { left: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%); right: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%) }
+#app.ik-suruk.ik-ust .ik-cizgi::before { left: 0; right: 0; top: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%); bottom: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%) }
+#app.ik-suruk.ik-ust.ik-takas .ik-cizgi::before { top: calc((1 - max(var(--ik-oran, .5), var(--ik-oran0, .5))) * 100%); bottom: calc(min(var(--ik-oran, .5), var(--ik-oran0, .5)) * 100%) }
+@media (prefers-reduced-motion: reduce) { .ik-cizgi, .ik-cizgi *, .ik-cizgi::before, .ik-cizgi::after, .ik-cizgi *::before { transition: none !important; animation: none !important } }
 /* D1-4 drawer: the contents drawer (.o-toc) waits at translateX(-105%) of its own side's left edge. Alone that is
    off screen; split, it is the other half (B right: over A; after ⇄ A right: over B), and it slid across it while
    opening / closing. Each half clips its own content (clip: no scroll box; hidden only for an older Safari), and the
@@ -1229,8 +1287,8 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 /* D1-3: the mini-library overlays B's future half; reader A keeps its full-size canvases. */
 #ikPanel.ik-panel { position: fixed; z-index: 45; display: flex; flex-direction: column; min-width: 0; min-height: 0;
   background: var(--stageB); color: var(--chromeFg); font: 14px var(--ui); overflow: hidden }
-#ikPanel.ik-yan { left: 50%; right: 0; top: 0; bottom: 0 }
-#ikPanel.ik-ust { top: 50%; bottom: 0; left: 0; right: 0 }
+#ikPanel.ik-yan { left: calc(var(--ik-oran, .5) * 100%); right: 0; top: 0; bottom: 0 }   /* D2-1 P2: B's half for the ratio */
+#ikPanel.ik-ust { top: calc(var(--ik-oran, .5) * 100%); bottom: 0; left: 0; right: 0 }
 #ikPanel::before { content: ''; position: absolute; z-index: 3; pointer-events: none }
 #ikPanel.ik-yan::before { top: 0; bottom: 0; left: 0; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }
 #ikPanel.ik-ust::before { left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, .55), #2a1f17 45%, #2a1f17 55%, rgba(0, 0, 0, .55)) }

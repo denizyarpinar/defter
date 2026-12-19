@@ -1,13 +1,17 @@
 import { t } from '../dil';
 import {
   adlarGeldi, bosPanel, durumMetni, gruplar, hataGeldi, kaynakDegisti, metinBasladi, metinGeldi, satirBilgisi, secilebilir,
-  secimAdim, tekrarSorgu, vurguAraligi, yeniSorgu, type PanelDurumu,
+  secimAdim, tekrarSorgu, vurguAraligi, yeniSorgu, yanAcmaDugmeleri, type PanelDurumu,
 } from '../arama/aramaPaneliDurumu';
 import { birlestir, type KitaplikAramaSonucu, type KitaplikSonucu } from '../arama/kitaplikAra';
 import type { KitaplikAgaci } from '../arama/kitaplikAgaci';
 import { sorguHazirla } from '../okuma/metinAra';
 import { gorunurAlaniDuzelt, yaziAlaniMi } from './gorunurAlan';
 import { panelKlavyeTakibi } from './klavyeKaydirma';
+import { ikiKitapKilidi, ikiKitapDuzeni } from '../okuma/ikiKitap';
+import { isOkuyucuOpen } from '../okuma/Okuyucu';
+import type { IkinciTaraf } from '../okuma/ikinciTaraftaAc';
+import { viewSize } from './ekran';
 
 // Task 6.3e: the library search panel (the 🔍 in the top bar, Ctrl/Cmd+F, "/"). Names as you type (on the
 // device), the text with Drive when typing stops or on Enter. A result opens the reader there (main.ts).
@@ -23,7 +27,7 @@ export interface AramaKaynagi {
 export interface AramaPaneliBaglam {
   kaynak(): AramaKaynagi | null;   // null: no library on screen yet
   acilabilir(): boolean;           // the shortcuts: only over the library (no reader, no card)
-  git(s: KitaplikSonucu, q: string): void;
+  git(s: KitaplikSonucu, q: string, taraf?: IkinciTaraf): void;
 }
 
 const AD_GECIKME_MS = 120;
@@ -147,15 +151,15 @@ export function initAramaPaneli(b: AramaPaneliBaglam): { ac(): void; acikMi(): b
     kutu.focus({ preventScroll: true });
   });
 
-  function sec(i: number): void {
+  function sec(i: number, taraf?: IkinciTaraf): void {
     const s = d.sonuclar[i];
     if (!s || !secilebilir(s)) return;
     const q = d.q;
     kapat();
-    b.git(s, q);
+    b.git(s, q, taraf);
   }
 
-  kok.addEventListener('keydown', e => {
+  function panelKeydown(e: KeyboardEvent): void {
     e.stopPropagation();   // the desk reader / the room don't get the panel's keys
     if (e.isComposing) return;
     if (e.key === 'Escape') { e.preventDefault(); kapat(); return; }
@@ -175,7 +179,8 @@ export function initAramaPaneli(b: AramaPaneliBaglam): { ac(): void; acikMi(): b
       if (adTimer !== undefined) { clearTimeout(adTimer); adTimer = undefined; void adAra(d.istek); }
       void metinAra(d.istek);
     }
-  });
+  }
+  kok.addEventListener('keydown', panelKeydown);
   // a tap outside the card (on the dimmed room) closes; the tap never reaches the 3D scene
   kok.addEventListener('click', e => { if (e.target === kok) kapat(); });
   kapatBtn.addEventListener('click', kapat);
@@ -202,6 +207,8 @@ export function initAramaPaneli(b: AramaPaneliBaglam): { ac(): void; acikMi(): b
     kart.classList.toggle('sonuclu', d.sonuclar.length > 0);
 
     const ogeler: HTMLElement[] = [];
+    const buttons = yanAcmaDugmeleri({ kilit: ikiKitapKilidi(), acik: isOkuyucuOpen(),
+      duzen: ikiKitapDuzeni(viewSize()), takas: document.getElementById('app')?.classList.contains('ik-takas') ?? false });
     for (const g of gruplar(d.sonuclar)) {
       const h = el('li', 'ap-grup', g.baslik);
       h.setAttribute('role', 'presentation');
@@ -223,6 +230,20 @@ export function initAramaPaneli(b: AramaPaneliBaglam): { ac(): void; acikMi(): b
           alt.append(rz);
         });
         li.append(alt);
+        if (secilebilir(r) && buttons.length) {
+          const group = el('span', 'ap-yan');
+          group.setAttribute('role', 'group');
+          group.setAttribute('aria-label', t('iki.ara.nerede'));
+          for (const choice of buttons) {
+            const button = el('button', undefined, t(choice.metin));
+            button.type = 'button';
+            button.title = t(choice.ipucu);
+            button.dataset.taraf = choice.taraf;
+            button.addEventListener('click', e => { e.stopPropagation(); sec(i, choice.taraf); });
+            group.append(button);
+          }
+          li.append(group);
+        }
         ogeler.push(li);
       }
     }
@@ -267,15 +288,31 @@ export function initAramaPaneli(b: AramaPaneliBaglam): { ac(): void; acikMi(): b
 
   // Ctrl/Cmd+F and "/" over the library (not while typing somewhere, not under the reader or a card)
   addEventListener('keydown', e => {
+    // Registered before initOkuyucu's capture route. A modal search owns its keys while open.
+    if (ikiKitapKilidi() && !kok.hidden) {
+      e.stopImmediatePropagation();
+      panelKeydown(e);
+      return;
+    }
     if (!kok.hidden || e.defaultPrevented || e.isComposing || !b.acilabilir()) return;
     const ctrlF = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f';
     const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
     if (!ctrlF && !slash) return;
+    // Keep Ctrl/Cmd+F as the reader's own search (including B's feature gate). "/" opens the library.
+    if (ctrlF && ikiKitapKilidi() && isOkuyucuOpen()) return;
     if (slash && yaziAlaniMi(document.activeElement as HTMLElement | null)) return;
     if (!b.kaynak()) return;
     e.preventDefault();
+    if (ikiKitapKilidi()) e.stopImmediatePropagation();
     ac();
-  });
+  }, ikiKitapKilidi());
+
+  if (ikiKitapKilidi()) {
+    const refresh = () => { if (!kok.hidden) ciz(); };
+    addEventListener('resize', refresh);
+    const app = document.getElementById('app');
+    if (app) new MutationObserver(refresh).observe(app, { attributes: true, attributeFilter: ['class'] });
+  }
 
   return { ac, acikMi: () => !kok.hidden, gecersizKil: () => {
     zamanlayicilariDurdur(); kaynak = null; agacHazir = false;

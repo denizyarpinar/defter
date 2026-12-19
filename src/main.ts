@@ -33,8 +33,10 @@ import { icindekilerBaglamiKur, type IcindekilerBaglantisi } from './ui/icindeki
 import { copAkisiKur } from './ui/copAkisi';
 import { DriveSaver } from './drive/save';
 import { addShelf, daysSinceOpened, deleteShelf, moveBook, newArrivals, shelfOf } from './model/library';
-import { ikiKitapKilidi } from './okuma/ikiKitap';
-import { ikiKitapPaneliKapat, ikiKitapSahneBagla } from './okuma/Okuyucu';
+import { ikiKitapKilidi, ikiKitapDuzeni } from './okuma/ikiKitap';
+import { ikiKitapPaneliKapat, ikiKitapSahneBagla, ikinciTaraftaAc } from './okuma/Okuyucu';
+import type { IkinciTaraf } from './okuma/ikinciTaraftaAc';
+import { viewSize } from './ui/ekran';
 import { loadLocalLibrary, type LoadedLibrary } from './model/localSource';
 import { parseBook, parseLibrary } from './model/parse';
 import type { Book, ModeKey } from './model/types';
@@ -854,10 +856,29 @@ function aramaKaynagi(): AramaKaynagi | null {
 
 // A result: the book as if tapped; a topic or a file in the full-screen reader (the right tab and file).
 // A text result: the reader searches q and goes to the first match.
-function aramaSonucunaGit(s: KitaplikSonucu, q: string): void {
+function aramaSonucunaGit(s: KitaplikSonucu, q: string, taraf?: IkinciTaraf): void {
   const b = data?.books.get(s.kitapId);
   const p = b ? gidisPlani(s, b) : null;
   if (!b || !p) { toast(t('arama.sonucAcilamadi')); return; }
+  if (ikiKitapKilidi() && isOkuyucuOpen()) {
+    if (p.tur === 'okuyucu' && !bookFolder(b)) { toast(t('kitaplik.ornekteDosyaYok')); return; }
+    const target = taraf === 'sag' && ikiKitapDuzeni(viewSize()) === null ? 'sol' : taraf ?? 'sol';
+    if (taraf === 'sag' && target === 'sol') toast(t('iki.ara.yerYok'));
+    const shelf = data ? shelfOf(data.library, b.id) : -1;
+    const context = { shelfName: shelf >= 0 ? data!.library.raflar[shelf].ad : null,
+      daysSinceOpened: daysSinceOpened(b), owner: saver ? ownerName : null };
+    const resume: Resume | undefined = p.tur === 'okuyucu' && p.dosya
+      ? { unit: p.unit, topic: p.topic, materyal: p.dosya.materyal, dosya: p.dosya.ad, sayfa: 1, label: '' } : undefined;
+    void ikinciTaraftaAc({ taraf: target, kitap: b, klasor: bookFolder(b) ?? null, baglam: context,
+      konu: p.tur === 'okuyucu' ? { unit: p.unit, topic: p.topic, resume } : undefined,
+      metin: p.tur === 'okuyucu' && p.metinAra ? q : undefined,
+      uyari: p.tur === 'okuyucu' ? p.uyari : undefined, kapandi: okuyucuClosed,
+    }).then(ok => {
+      if (!ok) toast(t('iki.ara.acilamadi'));
+      else if (target === 'sol') { deskBook = b.id; void reading?.flush(); }   // A's old book: as okuyucuClosed
+    });
+    return;
+  }
   if (p.tur === 'kitap') {
     if (deskBook === b.id) return;
     if (!scene?.openBook(b.id)) toast(t('arama.kitapAcilamiyor'));
@@ -880,7 +901,9 @@ function aramaSonucunaGit(s: KitaplikSonucu, q: string): void {
 
 const aramaPaneli = initAramaPaneli({
   kaynak: aramaKaynagi,
-  acilabilir: () => !isOkuyucuOpen() && !isReaderOpen() && !gorunum(durum).kilitli && gorunum(durum).kart === null && !!scene
+  acilabilir: () => ((!isOkuyucuOpen() && !isReaderOpen())
+    || (ikiKitapKilidi() && isOkuyucuOpen() && ikiKitapDuzeni(viewSize()) !== null))
+    && !gorunum(durum).kilitli && gorunum(durum).kart === null && !!scene
     && !document.getElementById('kitapSihirbazi'),
   git: aramaSonucunaGit,
 });

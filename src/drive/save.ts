@@ -2,6 +2,7 @@ import { libraryToJson } from '../model/serialize';
 import type { Book, Library } from '../model/types';
 import { createJson, readJson, updateJson } from './drive';
 import type { DriveLocation } from './driveLibrary';
+import { yazimSirasi, type YazimSecenek } from './yazimSirasi';
 import { t } from '../dil';
 
 // Writes changes back to Drive, 1.5 s after the last change.
@@ -11,6 +12,8 @@ const DELAY = 1500;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+// D2-1 P1 (KARAR 3): read + write of one file go through that file's single write queue (with jsonDegistir, ReadingSaver)
+const sirada = (ad: string): YazimSecenek<void> => ({ ad, hataSonucu: e => e instanceof TypeError ? 'cevrimdisi' : undefined });
 
 export interface SaveUi {
   saving(): void;
@@ -95,10 +98,13 @@ export class DriveSaver {
       this.loc.libraryFileId = await createJson(this.loc.rootId, 'kitaplik.json', ours, t('kayit.kitaplikOlusturulurken'));
       return;
     }
-    const latest = await readJson(this.loc.libraryFileId, 'kitaplik.json okunurken');
-    const base = isObj(latest) ? latest : {};
-    const oda = { ...(isObj(base.oda) ? base.oda : {}), ...(ours.oda as Obj) };
-    await updateJson(this.loc.libraryFileId, { ...base, raflar: ours.raflar, oda }, 'kitaplik.json kaydedilirken');
+    const fileId = this.loc.libraryFileId;
+    await yazimSirasi(fileId, async () => {
+      const latest = await readJson(fileId, 'kitaplik.json okunurken');
+      const base = isObj(latest) ? latest : {};
+      const oda = { ...(isObj(base.oda) ? base.oda : {}), ...(ours.oda as Obj) };
+      await updateJson(fileId, { ...base, raflar: ours.raflar, oda }, 'kitaplik.json kaydedilirken');
+    }, sirada('kitaplik.json'));
   }
 
   // kitap.json: latest file + our kapak (a missing kitap.json is never created)
@@ -107,8 +113,10 @@ export class DriveSaver {
     const fileId = this.loc.bookFileIds.get(id);
     if (!book || !fileId) return;
     const kapak = { ...book.kapak.extra, renk: book.kapak.renk, stil: book.kapak.stil };
-    const latest = await readJson(fileId, `${id}/kitap.json okunurken`);
-    const base = isObj(latest) ? latest : {};
-    await updateJson(fileId, { ...base, kapak: { ...(isObj(base.kapak) ? base.kapak : {}), ...kapak } }, `${id}/kitap.json kaydedilirken`);
+    await yazimSirasi(fileId, async () => {
+      const latest = await readJson(fileId, `${id}/kitap.json okunurken`);
+      const base = isObj(latest) ? latest : {};
+      await updateJson(fileId, { ...base, kapak: { ...(isObj(base.kapak) ? base.kapak : {}), ...kapak } }, `${id}/kitap.json kaydedilirken`);
+    }, sirada(`${id}/kitap.json`));
   }
 }

@@ -9,7 +9,7 @@ import type { TarafKapali } from './okuyucuYonetici';
 export const B_KAPALI: Readonly<TarafKapali> = Object.freeze({
   kalem: true,
   arama: true,
-  yakinlasma: true,
+  yakinlasma: false,
   driveYaz: true,
 });
 

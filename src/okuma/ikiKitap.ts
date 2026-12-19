@@ -12,11 +12,53 @@ import type { ZoomController } from './zoomKontrol';
 export type IkiKitapDuzeni = 'yan' | 'ust';   // left / right, top / bottom
 export interface Olcu { w: number; h: number }
 
-// Short side under 600 px (a phone): no second book. Wide: left / right; tall: top / bottom. Always 50 / 50.
+// Short side under 600 px (a phone): no second book. Wide: left / right; tall: top / bottom.
+// The split is A's share (ikiKitapOrani below, 50 / 50 until the line is moved); the layout doesn't change it.
 export function ikiKitapDuzeni({ w, h }: Olcu): IkiKitapDuzeni | null {
   if (Math.min(w, h) < 600) return null;
   return w >= h ? 'yan' : 'ust';
 }
+
+// ---- D2-1 P2: the split between the two books (KARAR 5, 11) ----
+// The ratio is A's share of the screen (0.3 – 0.7), whichever side A is on: ⇄ only swaps the places, the sizes
+// stay (no relayout, as in slice 1). CSS reads it as --ik-oran on #app (styles.css; absent: 50 %).
+// Kept on the device (localStorage, a plain number; no token), the same in both layouts (a rotation keeps it).
+export const ORAN_MIN = 0.3;
+export const ORAN_MAX = 0.7;
+export const ORAN_ESIT = 0.5;
+export const ORAN_ADIM = 0.05;
+export const ORAN_ANAHTARI = 'defter.ikiKitap.oran';
+
+// Any number into 30 % – 70 % (4 decimals, so 0.3 + 0.05 steps stay exact); not a number: 50 %.
+export function oranSikistir(x: number): number {
+  if (!Number.isFinite(x)) return ORAN_ESIT;
+  return Math.round(Math.min(ORAN_MAX, Math.max(ORAN_MIN, x)) * 1e4) / 1e4;
+}
+
+// The first side on screen (left / top) from A's share, and back: the same function (⇄ puts A second).
+export const ilkPay = (oran: number, takas: boolean): number => (takas ? Math.round((1 - oran) * 1e4) / 1e4 : oran);
+
+// aria-valuenow / valuetext: the first and the second side on screen, whole percents.
+export function cizgiDegeri(oran: number, takas: boolean): { ilk: number; ikinci: number } {
+  const ilk = Math.round(ilkPay(oran, takas) * 100);
+  return { ilk, ikinci: 100 - ilk };
+}
+
+type Depo = Pick<Storage, 'getItem' | 'setItem'>;
+// A missing, broken or out-of-range value reads as 50 % / clamped; no storage (private window): 50 %.
+export function oranOku(depo: () => Depo): number {
+  try {
+    const v = depo().getItem(ORAN_ANAHTARI);
+    return v === null || v.trim() === '' ? ORAN_ESIT : oranSikistir(Number(v));
+  } catch { return ORAN_ESIT; }
+}
+export function oranSakla(depo: () => Depo, oran: number): void {
+  try { depo().setItem(ORAN_ANAHTARI, String(oranSikistir(oran))); } catch { /* private window: kept for this page only */ }
+}
+
+let oran = ORAN_ESIT;
+export const ikiKitapOrani = (): number => oran;
+export function ikiKitapOraniAyarla(x: number): number { oran = oranSikistir(x); return oran; }
 
 export const kilitOku = (search: string): boolean => new URLSearchParams(search).get('ikiKitap') === '1';
 
@@ -93,6 +135,12 @@ export class IkiKitapKabugu<T extends KabukTarafi> {
   constructor(private readonly s: KabukSecenek<T>) {}
 
   get acik(): boolean { return bAcik; }
+  // D2-1 P2: what sinif() put on #app (the line follows it: shown only with B, 'yan' / 'ust'), and ⇄
+  get yerlesim(): IkiKitapDuzeni | null {
+    const c = this.app?.classList;
+    return c?.contains('ik-yan') ? 'yan' : c?.contains('ik-ust') ? 'ust' : null;
+  }
+  get takasli(): boolean { return this.app?.classList.contains('ik-takas') ?? false; }
   private get app(): HTMLElement | null { return this.s.belge.getElementById('app'); }
   private get dugme(): HTMLElement | null { return this.s.belge.getElementById('oYanina'); }
   duzen = (): IkiKitapDuzeni | null => ikiKitapDuzeni((this.s.olcu ?? viewSize)());
@@ -199,4 +247,4 @@ export class IkiKitapKabugu<T extends KabukTarafi> {
 }
 
 // Tests only: the module's state back to "never opened".
-export function ikiKitapSifirla(): void { bAcik = false; kilit = undefined; }
+export function ikiKitapSifirla(): void { bAcik = false; kilit = undefined; oran = ORAN_ESIT; }

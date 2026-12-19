@@ -318,7 +318,7 @@ it('D1-1 d: a closed other side gets no resize; the focused side always does (as
 // ---- D2-0: B's limits feature by feature (TarafKapali), the flag, the write-queue event ----
 
 it("D2-0 KARAR 6: the flag keeps everything off in B (slice 1's kisitli: true); frozen, one place", () => {
-  const hepsi: TarafKapali = { kalem: true, arama: true, yakinlasma: true, driveYaz: true };
+  const hepsi: TarafKapali = { kalem: true, arama: true, yakinlasma: false, driveYaz: true };
   expect(B_KAPALI).toEqual(hepsi);
   expect(Object.keys(B_KAPALI).sort()).toEqual(['arama', 'driveYaz', 'kalem', 'yakinlasma']);
   expect(Object.isFrozen(B_KAPALI)).toBe(true);
@@ -331,8 +331,8 @@ it('D2-0: bKapali() is the flag; a part turns one feature on in its test without
   expect(bKapali()).not.toBe(B_KAPALI);
   expect(Object.isFrozen(bKapali())).toBe(true);
   expect(bKapali({ yakinlasma: false })).toEqual({ kalem: true, arama: true, yakinlasma: false, driveYaz: true });
-  expect(bKapali({ kalem: false, arama: false })).toEqual({ kalem: false, arama: false, yakinlasma: true, driveYaz: true });
-  expect(B_KAPALI).toEqual({ kalem: true, arama: true, yakinlasma: true, driveYaz: true });
+  expect(bKapali({ kalem: false, arama: false })).toEqual({ kalem: false, arama: false, yakinlasma: false, driveYaz: true });
+  expect(B_KAPALI).toEqual({ kalem: true, arama: true, yakinlasma: false, driveYaz: true });
 });
 
 it('D2-0: the write queue\'s steps reach the service as `yazimDurumu` once its page listeners are bound (nobody tells one yet)', () => {

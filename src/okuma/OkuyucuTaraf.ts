@@ -112,7 +112,7 @@ const SIDE = 16;
 
 interface Mounted {
   release(): void;
-  detail?(view: DOMRect | null, maxPx?: number): void;   // zoomed: draw the visible part sharp (≤ maxPx); null: free it
+  detail?(view: DOMRect | null, maxPx?: number, yukselt?: boolean): void;   // zoomed: draw the visible part sharp (≤ maxPx); null: free it; yukselt (D2-1): redraw a blurry one if it can be sharper now
   detailWant?(view: DOMRect): number;                     // pixels that sharp part would like
   wake?(): void;                                          // the page is on screen: draw it if it was freed
   // task 4.6, PDF pages: the page's box, its source, its viewport (once known) and its pen layer drawn again
@@ -256,6 +256,8 @@ sonOkunan: { kind: MaterialKind; dosya: string; sayfa: number } | null = null;
 mode: Mode = loadMode();
 bookView: BookView | null = null;
 zoom!: ZoomController;
+// D2-1 (KARAR 3.4): the next sharpen may redraw a sharp part at a higher resolution (room came back / touched)
+keskinlestir = false;
 
 open = false;
 session = 0;               // increases on every open/close: late answers of an old one are ignored
@@ -582,6 +584,13 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     fingerPan: () => this.penOn && this.pen.penMode && this.mode === 'pdf',
   });
   if (this.s.kapali?.yakinlasma) yakinlastirmayiKapat(this.zoom);   // D1-1 / D2-0: B stays at 100 % (no detail canvases)
+  // D2-1 (KARAR 3.4): the side in the shared canvas budget: the focus for the order of freeing, the ?olcum=1 "Bellek"
+  // tab, and its sharp parts coming back once another side frees room (only when zoomed). The new order works only
+  // with B open and zoom on in B (budget.ikiTaraf); otherwise the order of before exactly.
+  this.birak.push(this.servis.budget.tarafKaydet(this.s.ad, {
+    yakinlasmaAcik: !this.s.kapali?.yakinlasma, acik: () => this.open, yakinlik: () => this.zoom.z, odak: () => this.yonetici?.odak ?? 'a',
+    netlestir: () => { if (!this.zoom.zoomed) return; this.keskinlestir = true; this.zoom.settleLater(); },
+  }));
 
   // Task 4.6: pen button, tool bar, live drawing
   this.toolbar = new PenToolbar(this.dom.tools, {
@@ -2683,17 +2692,23 @@ applyPdfZoom = (cx: number, cy: number): void => {
 // The gesture is over: zoomed → visible PDF pages get a sharp canvas; 100 % → those are freed.
 sharpen = (): void => {
   if (!this.open) return;
+  const yukselt = this.keskinlestir;
+  this.keskinlestir = false;
   const view = this.zoom.zoomed ? (this.mode === 'pdf' ? this.dom.scroll : this.dom.kitap).getBoundingClientRect() : null;
   if (!view) { for (const m of this.mounted.values()) m.detail?.(null); return; }
   // task 3.7: the visible pages (two in book mode) share what the budget has left for sharp parts
-  this.servis.budget.markVisible(this.s.ad, this.isVisible);
+  const butce = this.servis.budget;
+  butce.markVisible(this.s.ad, this.isVisible, this.focusPage());
   for (const [i, m] of this.mounted) if (!this.isVisible(i)) m.detail?.(null);
   const list = [...this.mounted].filter(([i, m]) => m.detail && this.isVisible(i));
   const wants = list.map(([, m]) => m.detailWant?.(view) ?? 0);
   // room for the new sharp parts: off-screen pages go first (only as much as needed)
-  this.servis.budget.makeRoom(wants.reduce((a, b) => a + b, 0) - this.servis.budget.usedBy('detay'), this.focusPage(), this.s.ad);
-  const caps = shareBudget(this.servis.budget.limits.total - this.servis.budget.usedBy('ana'), wants);
-  list.forEach(([, m], k) => m.detail!(view, caps[k] || undefined));
+  // D2-1 (KARAR 3.4): only this side's sharp parts are replaced; the other side's stay (both sides stay zoomed). The
+  // focused side may take the other side's visible sharp parts back (step e); the other one waits for room.
+  butce.makeRoom(wants.reduce((a, b) => a + b, 0) - butce.usedBy('detay', this.s.ad), this.focusPage(), this.s.ad);
+  const caps = shareBudget(butce.detayPayi(this.s.ad), wants);
+  if (caps.some((c, k) => c < wants[k])) butce.bekle(this.s.ad);
+  list.forEach(([, m], k) => m.detail!(view, caps[k] || undefined, yukselt));
 };
 
 // Task 3.7: is page i on screen now (book mode: the open spread; PDF mode: inside the list's view)?
@@ -2878,7 +2893,7 @@ mountPdf = (i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: number
     const r = detailRect(vis, b.width, b.height, devicePixelRatio, this.servis.budget.limits.perCanvas);
     return r.pw * r.ph;
   };
-  const detail = (view: DOMRect | null, maxPx = this.servis.budget.limits.perCanvas) => {
+  const detail = (view: DOMRect | null, maxPx = this.servis.budget.limits.perCanvas, yukselt = false) => {
     if (!mine()) return;
     const b = box.getBoundingClientRect();
     const vis = view && visiblePart(b, view);
@@ -2887,9 +2902,18 @@ mountPdf = (i: number, p: BookPage, box: HTMLElement, cssW: number, cssH: number
     // page: starting it now would cancel that redraw, the old canvas and its class would stay); it comes after it
     if (eski) return;
     const have = pending ?? shown;
-    if (have && Math.abs(have.pageW - b.width) < 2 && covers(have.rect, vis)) return;
+    if (have && Math.abs(have.pageW - b.width) < 2 && covers(have.rect, vis)) {
+      // D2-1 (KARAR 3.4): drawn blurry for want of room; room came back / the side was touched → sharper if it can be
+      if (!yukselt) return;
+      const yeni = detailRect(vis, b.width, b.height, devicePixelRatio, Math.min(maxPx, this.servis.budget.limits.perCanvas));
+      if (yeni.pw / (yeni.w * b.width) < 1.25 * have.canvas.width / (have.rect.w * have.pageW)) return;
+    }
     dropPending();
-    const r = detailRect(vis, b.width, b.height, devicePixelRatio, Math.min(maxPx, this.servis.budget.limits.perCanvas));
+    // D2-1: with two sides zoomed (budget.ikiTaraf) the total never goes over: at most what fits once the old sharp part
+    // is gone. One book / B at 100 %: no such limit, exactly as before.
+    const sigar = this.servis.budget.ikiTaraf() ? this.servis.budget.limits.total - this.servis.budget.used + (shown ? shown.canvas.width * shown.canvas.height : 0) : Infinity;
+    const r = detailRect(vis, b.width, b.height, devicePixelRatio, Math.min(maxPx, this.servis.budget.limits.perCanvas, sigar));
+    if (r.pw * r.ph > sigar) { this.servis.budget.bekle(this.s.ad); return; }   // no room at all: the page canvas (stretched) stays
     // the old sharp part and the new one together would be over the budget: drop the old one first
     if (shown && this.servis.budget.used + r.pw * r.ph > this.servis.budget.limits.total) { freeCanvas(shown.canvas); shown = null; this.servis.budget.delete(dKey); }
     const c = document.createElement('canvas');
@@ -3307,6 +3331,8 @@ konuSayfaIsiVar = async (kitapId: string, yol: string): Promise<boolean> => {
   private odakla = (): void => {
     this.yonetici.odakla(this.s.ad);
     if (this.s.yanYana() && this.open) this.showPageNumber();
+    // D2-1 (KARAR 3.4): touched while zoomed and blurry for want of room → its sharp parts come first now
+    if (this.servis.budget.bekliyor(this.s.ad) && this.zoom?.zoomed) { this.keskinlestir = true; this.zoom.settleLater(); }
   };
 
   constructor(kok: Document | HTMLElement, readonly s: TarafSecenek, private readonly servis: OkuyucuServis) {

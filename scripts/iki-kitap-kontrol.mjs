@@ -413,7 +413,7 @@ async function main() {
           if (!butceAnahtarlari.length || butceAnahtarlari.some(x => !/^[ab]:/.test(x)) || !butceAnahtarlari.some(x => x.startsWith('a:')) || !butceAnahtarlari.some(x => x.startsWith('b:'))) sorun(`bütçe anahtarları ${butceAnahtarlari.join(',')}`);
           if (o.readerB !== 1) sorun(`#readerB sayısı ${o.readerB}`);
           if (!await page.locator('#oYanina').isHidden()) sorun('B açıkken A\'daki düğme görünüyor');
-          // B: another material (the buttons stay hidden), Ctrl+F (no search), Ctrl + wheel (no zoom)
+          // B: another material (the buttons stay hidden), Ctrl+F (no search), Ctrl + wheel (zoom only as the flag says)
           const sekmeler = page.locator('#oTabsB [data-kind]:not([aria-selected="true"])');
           k.b.baskaMateryal = await sekmeler.count() > 0;
           if (k.b.baskaMateryal) { await sekmeler.first().click(); await page.waitForTimeout(1200); }
@@ -422,13 +422,23 @@ async function main() {
           await page.keyboard.press('Control+f');
           const sb = await page.locator('#oScrollB').boundingBox();
           await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 3);
+          // B's zoom flag as the served code has it (D2-1 turns it on): the same module the app imports, read in the
+          // page, so the check follows ikiKitapBayrak.ts in whichever tree runs it (no copy of the value here).
+          const bYakinlasir = await page.evaluate(async () => (await import('/src/okuma/ikiKitapBayrak.ts')).B_KAPALI.yakinlasma === false);
+          const aOnce = await page.screenshot({ clip: { x: aKutu.x, y: aKutu.y, width: aKutu.w, height: aKutu.h }, animations: 'disabled', caret: 'hide' });
           await page.keyboard.down('Control'); await page.mouse.wheel(0, -300); await page.keyboard.up('Control');
           await page.waitForTimeout(900);
           const sonra = await bOlcu(page, B_DUGMELER);
-          k.b.sonra = { gizli: sonra.gizli, aAra: sonra.aAra, bAra: sonra.bAra, bZoom: sonra.bZoom, butceAnahtarlari: sonra.durum.butceAnahtarlari };
+          const aSonra = await page.screenshot({ clip: { x: aKutu.x, y: aKutu.y, width: aKutu.w, height: aKutu.h }, animations: 'disabled', caret: 'hide' });
+          const aZoom = await page.evaluate(() => document.getElementById('okuyucu')?.classList.contains('zoomed') ?? false);
+          writeFileSync(join(OUT, `b-${ad}-a-once.png`), aOnce); writeFileSync(join(OUT, `b-${ad}-a-sonra.png`), aSonra);
+          const aDegisen = await pixelDiff(join(OUT, `b-${ad}-a-once.png`), join(OUT, `b-${ad}-a-sonra.png`), join(OUT, `b-${ad}-a-yan-yana.png`));
+          k.b.sonra = { gizli: sonra.gizli, aAra: sonra.aAra, bAra: sonra.bAra, bYakinlasir, bZoom: sonra.bZoom, aZoom, aDegisenPiksel: aDegisen, butceAnahtarlari: sonra.durum.butceAnahtarlari };
           for (const [id, g] of Object.entries(sonra.gizli)) if (!g) sorun(`materyal/kısayol sonrası B'de ${id} görünüyor`);
           if (sonra.aAra || sonra.bAra) sorun('Ctrl+F B odaktayken arama açtı');
-          if (sonra.bZoom || sonra.durum.butceAnahtarlari.some(x => x.startsWith('b:detay'))) sorun('B yakınlaştı');
+          if (!bYakinlasir && (sonra.bZoom || sonra.durum.butceAnahtarlari.some(x => x.startsWith('b:detay')))) sorun('B yakınlaştı (bayrak kapalı)');
+          if (bYakinlasir && !sonra.bZoom) sorun('B yakınlaşmadı (bayrak açık)');
+          if (aZoom || aDegisen !== 0) sorun(`B'de Ctrl+tekerlek A'yı etkiledi: zoomed ${aZoom}, ${aDegisen} piksel`);
           // c) B closed → A full screen
           await page.evaluate(() => window.__ikiKitap.kapat());
           await page.waitForTimeout(600);

@@ -10,6 +10,8 @@ import { temizIzi } from '../okuma/temizIz';
 import { installDokunmaOlcum, type DokunmaKaydedici } from './dokunmaOlcum';
 import { dokunmaMetni, dokunmaSatirlari, SON_DOKUNUS } from './dokunmaOzet';
 import { installAuthGunlugu } from './authGunluguKutu';
+import { t } from '../dil';
+import { izlenenButce, type BellekDurumu } from '../okuma/canvasButcesi';
 
 // Task 5.10g-ek: ?olcum=1 — a small box in the corner with the numbers of the page's position
 // (iPad Safari: the screen stayed moved up after the keyboard / photo picker). Only for diagnosis.
@@ -24,6 +26,8 @@ import { installAuthGunlugu } from './authGunluguKutu';
 // Task 6.4e-2: the clean view: the time from the list on screen to clean handwriting.
 // Task 6.S-1a: the pen box has two tabs, Kalem and Dokunma (the touch log: one line per touch, dokunmaOlcum.ts).
 // It appears with the first touch; Kopyala / Sıfırla work on the open tab.
+// D2-1 (KARAR 3): a third tab, Bellek: the canvas budget (MP / limit, peak) and each side (focused, visible, released,
+// zoom); Kopyala gives it as JSON, Sıfırla resets the released counts and the peak. Refreshed every second while open.
 
 const n = (x: number | undefined | null) => x == null ? '–' : String(Math.round(x * 10) / 10);
 
@@ -89,6 +93,7 @@ export function installOlcum(): void {
   document.addEventListener('focusout', olaydan('focusout'));
   document.addEventListener('change', e => { if ((e.target as HTMLInputElement | null)?.type === 'file') olaydan('dosya seçildi')(); }, true);
   setInterval(yaz, 1000);   // also what changes without an event
+  setInterval(() => { if (kalemKutu?.sekme === 'bellek' && !kalemKutu.kucuk) kalemKutusuGoster(); }, 1000);   // D2-1
   yaz();
   olcumDinle(sonOlcumGoster);
   kalemOlcer?.dinle(() => { kalemKutusuGoster(); yaz(); });
@@ -97,7 +102,7 @@ export function installOlcum(): void {
 
 let dokunma: DokunmaKaydedici | null = null;
 
-type Sekme = 'kalem' | 'dokunma';
+type Sekme = 'kalem' | 'dokunma' | 'bellek';
 let kalemKutu: { kok: HTMLDivElement; metin: HTMLPreElement; not: HTMLSpanElement; kucuk: boolean; sekme: Sekme; sekmeler: Record<Sekme, HTMLButtonElement> } | null = null;
 
 // Bottom right, above the page slider (at the top it covered "Kalemi kapat"); "–" folds it to its bar
@@ -114,9 +119,11 @@ function kalemKutusuGoster(): void {
       font: '11px/1.35 ui-monospace, Menlo, monospace', color: '#fff', background: 'rgba(0, 0, 0, .82)', borderRadius: '6px', padding: '6px'
     } satisfies Partial<CSSStyleDeclaration>);
     const bar = document.createElement('div');
-    Object.assign(bar.style, { display: 'flex', alignItems: 'center', gap: '6px' } satisfies Partial<CSSStyleDeclaration>);
+    // D2-1: may wrap on a narrow screen (three tabs); where it fits it looks as before
+    Object.assign(bar.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' } satisfies Partial<CSSStyleDeclaration>);
     const kalemSekme = olcumDugmesi('Kalem', 'Kalem ölçümü');
     const dokunmaSekme = olcumDugmesi('Dokunma', 'Dokunma günlüğü');
+    const bellekSekme = olcumDugmesi(t('olcum.bellek.baslik'), t('olcum.bellek.baslik'));
     const not = document.createElement('span');
     Object.assign(not.style, { opacity: '.85', flex: '1', textAlign: 'right' } satisfies Partial<CSSStyleDeclaration>);
     const kopyala = olcumDugmesi('Kopyala', 'Ölçümü kopyala');
@@ -124,19 +131,20 @@ function kalemKutusuGoster(): void {
     const katla = olcumDugmesi('–', 'Ölçüm kutusunu küçült');
     const metin = document.createElement('pre');
     Object.assign(metin.style, { margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '30vh', overflow: 'auto', userSelect: 'text', webkitUserSelect: 'text' } satisfies Partial<CSSStyleDeclaration>);
-    bar.append(kalemSekme, dokunmaSekme, not, kopyala, sifirla, katla);
+    bar.append(kalemSekme, dokunmaSekme, bellekSekme, not, kopyala, sifirla, katla);
     kok.append(bar, metin);
     // the reader under it never sees these taps (no stroke, no page turn)
     for (const t of ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'wheel']) {
       kok.addEventListener(t, e => e.stopPropagation());
     }
-    const k = { kok, metin, not, kucuk: false as boolean, sekme: 'dokunma' as Sekme, sekmeler: { kalem: kalemSekme, dokunma: dokunmaSekme } };
+    const k = { kok, metin, not, kucuk: false as boolean, sekme: 'dokunma' as Sekme, sekmeler: { kalem: kalemSekme, dokunma: dokunmaSekme, bellek: bellekSekme } };
     kalemKutu = k;
     kalemSekme.onclick = () => { k.sekme = 'kalem'; not.textContent = ''; kalemKutusuGoster(); };
     dokunmaSekme.onclick = () => { k.sekme = 'dokunma'; not.textContent = ''; kalemKutusuGoster(); };
-    kopyala.onclick = () => void kopyalaMetin(metin, not, k.sekme === 'kalem' ? kalemOlcumJson(o.kayitlar()) : dokunmaMetni(d?.olaylar() ?? []));
+    bellekSekme.onclick = () => { k.sekme = 'bellek'; not.textContent = ''; kalemKutusuGoster(); };
+    kopyala.onclick = () => void kopyalaMetin(metin, not, k.sekme === 'kalem' ? kalemOlcumJson(o.kayitlar()) : k.sekme === 'bellek' ? bellekJson(izlenenButce()?.durum() ?? null) : dokunmaMetni(d?.olaylar() ?? []));
     sifirla.onclick = () => {
-      if (k.sekme === 'kalem') o.sifirla(); else d?.sifirla();
+      if (k.sekme === 'kalem') o.sifirla(); else if (k.sekme === 'bellek') izlenenButce()?.sayaclariSifirla(); else d?.sifirla();
       not.textContent = 'Sıfırlandı';
       kalemKutusuGoster();
     };
@@ -144,14 +152,40 @@ function kalemKutusuGoster(): void {
     document.body.append(kok);
   }
   const k = kalemKutu;
-  for (const s of ['kalem', 'dokunma'] as const) k.sekmeler[s].style.opacity = k.sekme === s ? '1' : '.5';
-  if (k.sekme === 'kalem') {
+  for (const s of ['kalem', 'dokunma', 'bellek'] as const) k.sekmeler[s].style.opacity = k.sekme === s ? '1' : '.5';
+  if (k.sekme === 'bellek') {
+    k.metin.textContent = bellekMetni(izlenenButce()?.durum() ?? null);
+  } else if (k.sekme === 'kalem') {
     const ks = o.kayitlar();
     k.metin.textContent = ks.length ? `son: ${ozet(ks[ks.length - 1])}\n${toplam(ks)}` : 'Henüz kalem çizgisi yok.';
   } else {
     const satirlar = dokunmaSatirlari(d?.olaylar() ?? []);
     k.metin.textContent = satirlar.length ? `son ${SON_DOKUNUS} dokunuş, yeni üstte\n${satirlar.join('\n')}` : 'Henüz dokunma yok.';
   }
+}
+
+// D2-1: the Bellek tab's text (keys of D2-0, t()); MP with one decimal, the limit ∞ on a desktop (no total)
+const mp = (px: number) => Number.isFinite(px) ? String(Math.round(px / 100_000) / 10) : '∞';
+
+export function bellekMetni(d: BellekDurumu | null): string {
+  if (!d) return `${t('olcum.bellek.tuval')}: –`;
+  const satirlar = [`${t('olcum.bellek.tuval')}: ${d.tuval} · ${t('olcum.bellek.toplam', { mp: mp(d.px), tavan: mp(d.tavan) })} · ↑ ${mp(d.tepe)} MP`];
+  for (const s of d.taraflar) {
+    const ad = s.taraf === 'kitaplik' ? t('iki.kitaplik') : s.taraf.toUpperCase();
+    satirlar.push([
+      `${t('olcum.bellek.taraf')} ${ad}${s.odakta ? ` (${t('olcum.bellek.odakta')})` : ''}`,
+      `${t('olcum.bellek.tuval')} ${s.tuval} · ${mp(s.px)} MP`,
+      `${t('olcum.bellek.gorunur')} ${s.gorunur}`,
+      `${t('olcum.bellek.birakilan')} ${s.birakilan.ana + s.birakilan.detay}${s.bekliyor ? ' …' : ''}`,
+      `${t('olcum.bellek.yakinlik')} ${s.yakinlik == null ? '–' : `${Math.round(s.yakinlik * 100)} %`}`,
+    ].join(' · '));
+  }
+  return satirlar.join('\n');
+}
+
+// Kopyala on the Bellek tab: the whole state (Infinity → null in JSON: no total on a desktop)
+export function bellekJson(d: BellekDurumu | null): string {
+  return JSON.stringify(d, null, 1);
 }
 
 function olcumDugmesi(yazi: string, etiket: string): HTMLButtonElement {

@@ -4,6 +4,24 @@ import { bookUnits, usesUnits } from '../model/units';
 import { MATERIAL_LABEL, type MaterialKind } from '../okuma/konuKesfi';
 import { sayfaHazirla, sorguHazirla } from '../okuma/metinAra';
 import type { KitaplikSonucu } from './kitaplikAra';
+import type { IkiKitapDuzeni } from '../okuma/ikiKitap';
+import type { IkinciTaraf } from '../okuma/ikinciTaraftaAc';
+
+export interface YanAcmaDurumu {
+  kilit: boolean;
+  acik: boolean;
+  duzen: IkiKitapDuzeni | null;
+  takas: boolean;
+}
+
+export function yanAcmaDugmeleri(s: YanAcmaDurumu) {
+  if (!s.kilit || !s.acik || s.duzen === null) return [];
+  const positions = s.duzen === 'yan' ? ['solda', 'sagda'] as const : ['ustte', 'altta'] as const;
+  return (['sag', 'sol'] as const).map((taraf: IkinciTaraf, i) => {
+    const position = positions[s.takas ? i : 1 - i];
+    return { taraf, metin: `iki.ara.${position}Ac` as const, ipucu: `iki.ara.${position}Ipucu` as const };
+  });
+}
 
 // Task 6.3e: the library search panel's state, without DOM. What the panel shows (groups, badges, the
 // status line), the ↑/↓ choice, and where a result goes. Answers of an old query (cancelled, late) are dropped:

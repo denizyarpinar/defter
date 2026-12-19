@@ -5,6 +5,7 @@ import type { KokKaynagi } from './kok';
 import { driveKurulumApi, type KurulumDrive, type KurulumOgesi, type YeniOgeMeta } from './kurulum';
 import { ebeveynGecerliMi } from './ebeveyn';
 import { IdZatenVar, tekrarlanabilir } from './pdfOlustur';
+import { yazimSirasi } from './yazimSirasi';
 
 // Task 6.K4b: the book wizard's "Oluştur" — kitapPlani's items written to Drive, in order:
 // kitaplar/<kitapId>/ → unit folders → topic folders → kitap.json (last: the book is whole once it is there)
@@ -320,16 +321,20 @@ async function olusturIdIle(drive: KitapOlusturDrive, meta: YeniOgeMeta, icerik:
 }
 
 // kitaplik.json: modifiedTime → latest content → the entry → modifiedTime again (changed: once more from the start)
-async function rafaKaydet(drive: KitapOlusturDrive, dosyaId: string, rafId: string, kitapId: string): Promise<string | null> {
-  for (let tur = 1; ; tur++) {
-    const once = await drive.degisimZamani(dosyaId);
-    const r = rafaEkle(await drive.jsonOku(dosyaId), rafId, kitapId);
-    if (!r.degisti) return r.rafa;
-    if (await drive.degisimZamani(dosyaId) !== once) {
-      if (tur >= 2) throw new RafKaydiCakisma();
-      continue;
+// D2-1 P1 (KARAR 3): the whole loop runs in kitaplik.json's single write queue (with DriveSaver, jsonDegistir)
+function rafaKaydet(drive: KitapOlusturDrive, dosyaId: string, rafId: string, kitapId: string): Promise<string | null> {
+  let tur = 0;
+  return yazimSirasi(dosyaId, async () => {
+    for (tur = 1; ; tur++) {
+      const once = await drive.degisimZamani(dosyaId);
+      const r = rafaEkle(await drive.jsonOku(dosyaId), rafId, kitapId);
+      if (!r.degisti) return r.rafa;
+      if (await drive.degisimZamani(dosyaId) !== once) {
+        if (tur >= 2) throw new RafKaydiCakisma();
+        continue;
+      }
+      await drive.jsonYaz(dosyaId, r.json);
+      return r.rafa;
     }
-    await drive.jsonYaz(dosyaId, r.json);
-    return r.rafa;
-  }
+  }, { ad: 'kitaplik.json', hataSonucu: e => e instanceof RafKaydiCakisma ? 'cakisma' : undefined, deneme: () => tur });
 }

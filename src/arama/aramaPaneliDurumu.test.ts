@@ -5,6 +5,26 @@ import {
   satirBilgisi, secimAdim, sekmedeYok, tekrarSorgu, vurguAraligi, yeniSorgu, type PanelDurumu,
 } from './aramaPaneliDurumu';
 import type { KitaplikSonucu } from './kitaplikAra';
+import { yanAcmaDugmeleri } from './aramaPaneliDurumu';
+
+describe('side opening choices', () => {
+  it.each([false, true])('hides without an open reader or lock (%s)', value => {
+    expect(yanAcmaDugmeleri({ kilit: value, acik: !value, duzen: 'yan', takas: false })).toEqual([]);
+  });
+  it('hides without room', () => {
+    expect(yanAcmaDugmeleri({ kilit: true, acik: true, duzen: null, takas: false })).toEqual([]);
+  });
+  it.each([
+    ['yan', false, 'iki.ara.sagdaAc', 'iki.ara.soldaAc'],
+    ['yan', true, 'iki.ara.soldaAc', 'iki.ara.sagdaAc'],
+    ['ust', false, 'iki.ara.alttaAc', 'iki.ara.ustteAc'],
+    ['ust', true, 'iki.ara.ustteAc', 'iki.ara.alttaAc'],
+  ] as const)('uses screen position for %s / swap %s', (duzen, takas, b, a) => {
+    const buttons = yanAcmaDugmeleri({ kilit: true, acik: true, duzen, takas });
+    expect(buttons.map(x => [x.taraf, x.metin])).toEqual([['sag', b], ['sol', a]]);
+    expect(buttons.every(x => x.ipucu === x.metin.replace(/Ac$/, 'Ipucu'))).toBe(true);
+  });
+});
 
 // Task 6.3e: the library search panel without DOM.
 

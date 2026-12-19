@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { transformWithOxc } from 'vite';
 import { PDFDocument } from 'pdf-lib';
 import readerSource from './OkuyucuTaraf.ts?raw';
-import { IkiKitapKabugu, gizliTut, ikiKitapAcik, ikiKitapDuzeni, ikiKitapSifirla, kilitOku, yakinlastirmayiKapat, type KabukTarafi, type Olcu } from './ikiKitap';
+import {
+  IkiKitapKabugu, ORAN_ANAHTARI, cizgiDegeri, gizliTut, ikiKitapAcik, ikiKitapDuzeni, ikiKitapOrani, ikiKitapOraniAyarla, ikiKitapSifirla, ilkPay, kilitOku,
+  oranOku, oranSakla, oranSikistir, yakinlastirmayiKapat, type KabukTarafi, type Olcu,
+} from './ikiKitap';
 import { B_KAPALI, bKapali } from './ikiKitapBayrak';
 import okuyucuSource from './Okuyucu.ts?raw';
 import { ortaCizgiKur } from './ortaCizgi';
@@ -21,6 +24,57 @@ describe('ikiKitapDuzeni', () => {
     [1920, 1080, 'yan'], [600, 600, 'yan'], [599, 1000, null],
   ] as const)('%i × %i → %s', (w, h, beklenen) => {
     expect(ikiKitapDuzeni({ w, h })).toBe(beklenen);
+  });
+});
+
+// D2-1 P2: the split (A's share), a pure number kept on the device
+describe('the split ratio', () => {
+  it.each([
+    [0.5, 0.5], [0.3, 0.3], [0.7, 0.7], [0.29, 0.3], [0, 0.3], [-4, 0.3], [0.71, 0.7], [1, 0.7], [9, 0.7],
+    [0.35, 0.35], [0.3 + 0.05, 0.35], [0.45 + 0.05 + 0.05, 0.55], [0.123456, 0.3], [0.444449, 0.4444],
+    [Number.NaN, 0.5], [Number.POSITIVE_INFINITY, 0.5], [Number.NEGATIVE_INFINITY, 0.5],
+  ])('oranSikistir(%f) → %f', (x, beklenen) => { expect(oranSikistir(x)).toBe(beklenen); });
+
+  it('5 % steps from 50 % reach exactly 30 % and 70 % and stop there', () => {
+    let o = 0.5; const yol: number[] = [];
+    for (let i = 0; i < 6; i++) yol.push(o = oranSikistir(o + 0.05));
+    expect(yol).toEqual([0.55, 0.6, 0.65, 0.7, 0.7, 0.7]);
+    o = 0.5; yol.length = 0;
+    for (let i = 0; i < 6; i++) yol.push(o = oranSikistir(o - 0.05));
+    expect(yol).toEqual([0.45, 0.4, 0.35, 0.3, 0.3, 0.3]);
+  });
+
+  it('the first side on screen: A, or B after ⇄ (the same function both ways); the value text in whole percents', () => {
+    expect(ilkPay(0.3, false)).toBe(0.3);
+    expect(ilkPay(0.3, true)).toBe(0.7);
+    expect(ilkPay(ilkPay(0.35, true), true)).toBe(0.35);
+    expect(cizgiDegeri(0.3, false)).toEqual({ ilk: 30, ikinci: 70 });
+    expect(cizgiDegeri(0.3, true)).toEqual({ ilk: 70, ikinci: 30 });
+    expect(cizgiDegeri(0.55, false)).toEqual({ ilk: 55, ikinci: 45 });
+  });
+
+  it('kept on the device as a plain number; broken / missing / no storage → 50 % or clamped', () => {
+    const kayit = new Map<string, string>();
+    const depo = () => ({ getItem: (k: string) => kayit.get(k) ?? null, setItem: (k: string, v: string) => { kayit.set(k, v); } });
+    expect(ORAN_ANAHTARI).toBe('defter.ikiKitap.oran');
+    expect(oranOku(depo)).toBe(0.5);
+    oranSakla(depo, 0.3); expect(kayit.get(ORAN_ANAHTARI)).toBe('0.3'); expect(oranOku(depo)).toBe(0.3);
+    oranSakla(depo, 0.95); expect(kayit.get(ORAN_ANAHTARI)).toBe('0.7');
+    for (const [v, o] of [['abc', 0.5], ['', 0.5], ['  ', 0.5], ['0.1', 0.3], ['2', 0.7], ['0.62', 0.62]] as const) { kayit.set(ORAN_ANAHTARI, v); expect(oranOku(depo)).toBe(o); }
+    const bozuk = () => { throw new Error('private window'); };
+    expect(oranOku(bozuk)).toBe(0.5);
+    expect(() => oranSakla(bozuk, 0.4)).not.toThrow();
+    const yazilamaz = () => ({ getItem: () => '0.4', setItem: () => { throw new Error('quota'); } });
+    expect(oranOku(yazilamaz)).toBe(0.4);
+    expect(() => oranSakla(yazilamaz, 0.6)).not.toThrow();
+  });
+
+  it('the module ratio: clamped when set, 50 % again after the tests reset', () => {
+    expect(ikiKitapOrani()).toBe(0.5);
+    expect(ikiKitapOraniAyarla(0.1)).toBe(0.3);
+    expect(ikiKitapOrani()).toBe(0.3);
+    ikiKitapSifirla();
+    expect(ikiKitapOrani()).toBe(0.5);
   });
 });
 
@@ -91,6 +145,18 @@ function kur(olcu: Olcu = { w: 1180, h: 820 }, servis: Pick<OkuyucuServis, 'sonT
 }
 
 describe('B shell', () => {
+  it('D2-1 P2: yerlesim / takasli follow the classes sinif() and ⇄ put on #app (the line reads them)', () => {
+    const k = kur(); k.kabuk.bagla();
+    expect([k.kabuk.yerlesim, k.kabuk.takasli]).toEqual([null, false]);
+    k.kabuk.goster(); k.b.open = true;
+    expect([k.kabuk.yerlesim, k.kabuk.takasli]).toEqual(['yan', false]);
+    k.kabuk.takas(); expect(k.kabuk.takasli).toBe(true);
+    k.o.w = 820; k.o.h = 1180; k.m.resize();
+    expect([k.kabuk.yerlesim, k.kabuk.takasli]).toEqual(['ust', true]);
+    k.kabuk.gizle();
+    expect([k.kabuk.yerlesim, k.kabuk.takasli]).toEqual([null, false]);
+  });
+
   it('D1-4: two swaps restore the CSS order without resizing or rebuilding the sides', () => {
     const k = kur(); k.kabuk.goster(); k.b.open = true;
     const resizes = vi.mocked(k.a.resize).mock.calls.length;
@@ -364,14 +430,18 @@ describe('D2-0: the empty hooks', () => {
     });
   }
 
-  it('ortaCizgiKur touches neither the DOM nor the shell / manager; its undo does nothing', () => {
+  // D2-1 P2 filled ortaCizgiKur (its own tests: ortaCizgi.test.ts). What stays of the contract: with no #app it adds
+  // nothing, and Okuyucu.ts still calls it only in ikiKitapKur (the locked address), right after kabuk.bagla().
+  it('D2-1 P2: ortaCizgiKur with no #app adds nothing; its undo does nothing', () => {
     const erisim: string[] = [];
-    vi.stubGlobal('document', izle('document', erisim));
-    vi.stubGlobal('window', izle('window', erisim));
-    const birak = ortaCizgiKur(izle('kabuk', erisim) as never, izle('yonetici', erisim) as never);
+    const belge = { getElementById: (id: string) => { erisim.push(`document.getElementById(${id})`); return null; } };
+    const birak = ortaCizgiKur(izle('kabuk', erisim) as never, izle('yonetici', erisim) as never, { belge: belge as never, pencere: izle('window', erisim) as never, depo: () => izle('depo', erisim) as never });
     expect(typeof birak).toBe('function');
     birak();
-    expect(erisim).toEqual([]);
+    expect(erisim).toEqual(['document.getElementById(app)']);
+    expect(okuyucuSource.match(/ortaCizgiKur\(/g)).toHaveLength(1);
+    expect(okuyucuSource).toMatch(/function ikiKitapKur\([\s\S]*?kabuk\.bagla\(\);[\s\S]*?ortaCizgiKur\(kabuk, yonetici\);[\s\S]*?^\}/m);
+    expect(okuyucuSource).toMatch(/if \(kilit\) ikiKitapKur\(yer\);/);
   });
 
   it('ikinciTaraftaAc says false for both sides and touches nothing', async () => {
@@ -395,31 +465,30 @@ describe('D2-0: the empty hooks', () => {
     }
   });
 
-  it('yazimSirasi runs the job at once and gives back its own promise; no queue; tells nothing', async () => {
+  it('yazimSirasi (D2-1 P1): jobs of one file run one after another, an error does not block the next; the steps are told', async () => {
     const duyulan = vi.fn();
     const birak = yazimDinle(duyulan);
-    const p = Promise.resolve(7);
-    const is = vi.fn(() => p);
-    expect(yazimSirasi('dosya', is, { ad: 'k/kitap.json' })).toBe(p);
-    expect(is).toHaveBeenCalledTimes(1);   // at once, not after a tick
-    // two jobs of the same file overlap (today's behaviour; D2-1 P1 puts them in a row)
     let bitir!: () => void;
     const uzun = new Promise<void>(r => { bitir = r; });
     const sira: string[] = [];
     const a = yazimSirasi('dosya', async () => { sira.push('a+'); await uzun; sira.push('a-'); });
-    await yazimSirasi('dosya', async () => { sira.push('b'); });
-    expect(sira).toEqual(['a+', 'b']);
-    bitir(); await a;
-    expect(sira).toEqual(['a+', 'b', 'a-']);
+    const b = yazimSirasi('dosya', async () => { sira.push('b'); });
+    await vi.waitFor(() => expect(sira).toEqual(['a+']));
+    await new Promise(r => setTimeout(r, 5));
+    expect(sira).toEqual(['a+']);   // b waits for a (KARAR 3)
+    bitir(); await a; await b;
+    expect(sira).toEqual(['a+', 'a-', 'b']);
     const hata = new Error('drive');
     await expect(yazimSirasi('dosya', () => Promise.reject(hata))).rejects.toBe(hata);
-    expect(duyulan).not.toHaveBeenCalled();
+    expect(await yazimSirasi('dosya', async () => 7)).toBe(7);
+    expect(duyulan.mock.calls.map(([d]) => d.asama)).toContain('sirada');
     // the listeners (P1 tells, P6 listens)
+    const n = duyulan.mock.calls.length;
     const d = { dosya: 'dosya', asama: 'bitti' as const, sonuc: 'yazildi' as const, zaman: 1 };
     yazimBildir(d);
-    expect(duyulan).toHaveBeenCalledExactlyOnceWith(d);
+    expect(duyulan).toHaveBeenLastCalledWith(d);
     birak();
     yazimBildir(d);
-    expect(duyulan).toHaveBeenCalledTimes(1);
+    expect(duyulan).toHaveBeenCalledTimes(n + 1);
   });
 });
