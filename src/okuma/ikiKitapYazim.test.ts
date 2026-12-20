@@ -889,15 +889,17 @@ describe('D2-2 P6 · cephe (Okuyucu.ts): B\'nin Drive bağlamı kapali.driveYaz 
     expect(m.dosyaIkiTaraftaAcik(PDF)).toBe(false);
   });
 
-  it('9e: bayrak açıkken sayfadan ayrılırken (beforeunload) kalem kaydı cihaza yazılır; bayrak kapalıyken dinleyici yok', async () => {
-    await cepheYukle({ driveYaz: true });
+  // D2-2b: the beforeunload flush moved to the service (okuyucuServis.ts dinleyicileriBagla, with pagehide /
+  // visibilitychange), for one book too; the façade binds none any more (no second listener, flag or not).
+  // The write itself is tested in okuyucuServis.test.ts ("beforeunload writes the pending pen record").
+  it.each([
+    ['tek kitap (kilitsiz)', { kilit: false, driveYaz: false }],
+    ['iki kitap, bayrak kapalı', { driveYaz: true }],
+    ['iki kitap, bayrak açık', { driveYaz: false }],
+  ] as const)('9e (D2-2b): cephe beforeunload dinleyicisi bağlamaz; kalem boşaltması servisin · %s', async (_ad, o) => {
+    await cepheYukle(o);
     expect(cephe.pencere.filter(([tur]) => tur === 'beforeunload')).toHaveLength(0);
-    for (const x of MODULLER) vi.doUnmock(x);
-    await cepheYukle({ driveYaz: false });
-    const dinleyici = cephe.pencere.filter(([tur]) => tur === 'beforeunload');
-    expect(dinleyici).toHaveLength(1);
-    dinleyici[0][1]();
-    expect(cephe.servis!.saver.flush).toHaveBeenCalledTimes(1);
+    expect(cephe.servis!.saver.flush).not.toHaveBeenCalled();
   });
 
   it('main.ts bağları: oturum dolunca B kapanır, taşıma bildirimi "öteki kitapta da", çöp akışı öteki tarafı sorar', () => {

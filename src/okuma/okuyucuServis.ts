@@ -281,11 +281,16 @@ export class OkuyucuServis {
 
   // The page-wide listeners, bound once (initOkuyucu). The page hides / closes: what changed is written at once
   // (no 300 ms wait); back online: the reader uploads (cevrimici), the page jobs left go on (sayfaIsleri).
+  // D2-2b (from D2-2 P6 "9e"): measured in Chromium, an IndexedDB write that starts in pagehide / visibilitychange
+  // is lost when the same tab goes to another address or reloads; one that starts in beforeunload is kept. So the
+  // pen's device record is written in beforeunload too, one book or two (pagehide / hidden stay for Safari and for
+  // leaving the app). A second flush on the same leave writes nothing (nothing changed since the first).
   dinleyicileriBagla(o: { cevrimici: () => void; sayfaIsleri: () => void }): void {
     if (this.bagli) return;
     this.bagli = true;
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.saver.flush(); });
     addEventListener('pagehide', () => { void this.saver.flush(); });   // no upload here (task 4.8b)
+    addEventListener('beforeunload', () => { void this.saver.flush(); });   // nor here; main.ts's warning is its own listener
     addEventListener('online', () => { o.cevrimici(); });
     addEventListener('online', () => { o.sayfaIsleri(); });
     // D2-0: the write queue's steps become the `yazimDurumu` event (no DOM listener; nothing tells a step yet)

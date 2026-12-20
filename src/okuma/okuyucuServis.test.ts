@@ -92,7 +92,7 @@ describe('okuyucuServis (A2: one shared service)', () => {
     expect(s.pendingIds.size + s.erasedFiles.size + s.topicCache.size + s.pageCache.size + s.latestVersion.size).toBe(0);
   });
 
-  it('binds the page-wide listeners once, in the old order (pagehide / hidden: device records; online: upload, then page jobs)', async () => {
+  it('binds the page-wide listeners once, in the old order (pagehide / hidden / beforeunload: device records; online: upload, then page jobs)', async () => {
     const { kayitlar, doc } = sahteSayfa();
     const m = await yeniModul();
     const s = m.okuyucuServis(kancalar());
@@ -102,7 +102,8 @@ describe('okuyucuServis (A2: one shared service)', () => {
     const o = { cevrimici: () => sira.push('cevrimici'), sayfaIsleri: () => sira.push('sayfaIsleri') };
     s.dinleyicileriBagla(o);
     s.dinleyicileriBagla(o);   // a second call binds nothing
-    expect(kayitlar.map(k => `${k.hedef}:${k.tur}`)).toEqual(['window:online', 'document:visibilitychange', 'window:pagehide', 'window:online', 'window:online']);
+    // D2-2b: beforeunload right after pagehide (one listener for the page, one book or two)
+    expect(kayitlar.map(k => `${k.hedef}:${k.tur}`)).toEqual(['window:online', 'document:visibilitychange', 'window:pagehide', 'window:beforeunload', 'window:online', 'window:online']);
 
     const flush = vi.spyOn(s.saver, 'flush');
     const bul = (h: string, t: string) => kayitlar.filter(k => k.hedef === h && k.tur === t);
@@ -113,10 +114,56 @@ describe('okuyucuServis (A2: one shared service)', () => {
     expect(flush).toHaveBeenCalledTimes(1);
     bul('window', 'pagehide')[0].f();
     expect(flush).toHaveBeenCalledTimes(2);
+    bul('window', 'beforeunload')[0].f();
+    expect(flush).toHaveBeenCalledTimes(3);
     const request = vi.spyOn(s.uploader, 'request');
     for (const k of bul('window', 'online')) k.f();
     expect(sira).toEqual(['cevrimici', 'sayfaIsleri']);
-    expect(request).not.toHaveBeenCalled();   // pagehide / online never upload by themselves (nothing waiting)
+    expect(request).not.toHaveBeenCalled();   // pagehide / beforeunload / online never upload by themselves (nothing waiting)
+  });
+
+  // D2-2b: measured in Chromium (D2-2 P6 "9e"), an IndexedDB write that starts in pagehide / visibilitychange is lost
+  // when the same tab goes to another address or reloads; one that starts in beforeunload is kept. So the pen's
+  // pending record (300 ms after the last stroke) is written in beforeunload too, with one book as with two.
+  it.each([
+    ['one book', ['a.pdf']],
+    ['two books (A\'s and B\'s file, one saver)', ['a.pdf', 'b.pdf']],
+  ] as const)('beforeunload writes the pending pen record at once (no 300 ms wait); a second flush writes nothing more · %s', async (_ad, dosyalar) => {
+    vi.useFakeTimers();
+    try {
+      const { kayitlar, doc } = sahteSayfa();
+      const m = await yeniModul();
+      const kayit = (fileId: string) => ({ fileId, kaynakModifiedTime: 'v1', dosyaAdi: fileId, eklenen: [{ sayfa: 0, stroke: cizgi('s-' + fileId) }], silinenIdler: [], guncelleme: 'sabit' });
+      const yazildi = vi.fn();
+      const s = m.okuyucuServis(kancalar({ pendingSnapshot: kayit, kayitYazildi: yazildi }));
+      const put = vi.spyOn(s.pendingStore, 'put').mockResolvedValue();
+      const del = vi.spyOn(s.pendingStore, 'delete').mockResolvedValue();
+      s.dinleyicileriBagla({ cevrimici: () => {}, sayfaIsleri: () => {} });
+      const bul = (h: string, t: string) => kayitlar.filter(k => k.hedef === h && k.tur === t);
+      expect(bul('window', 'beforeunload')).toHaveLength(1);
+
+      for (const d of dosyalar) s.saver.changed(d);
+      await vi.advanceTimersByTimeAsync(50);    // the tab leaves 50 ms after the last stroke
+      expect(put).not.toHaveBeenCalled();
+      bul('window', 'beforeunload')[0].f();
+      // the store's put is called within the event's own task (before any timer), not 300 ms later
+      await Promise.resolve(); await Promise.resolve();
+      expect(put).toHaveBeenCalled();
+      await s.saver.idle();
+      expect(put.mock.calls.map(c => c[0].fileId)).toEqual([...dosyalar]);
+      expect(put.mock.calls[0][0]).toEqual(kayit(dosyalar[0]));
+
+      // pagehide / hidden follow on the same leave, and beforeunload may come twice: nothing is written again
+      bul('window', 'beforeunload')[0].f();
+      bul('window', 'pagehide')[0].f();
+      doc.visibilityState = 'hidden';
+      bul('document', 'visibilitychange')[0].f();
+      await vi.advanceTimersByTimeAsync(1000);  // the 300 ms timer was cleared by the first flush
+      await s.saver.idle();
+      expect(put).toHaveBeenCalledTimes(dosyalar.length);
+      expect(del).not.toHaveBeenCalled();
+      expect(yazildi.mock.calls).toEqual(dosyalar.map(d => [d, true]));
+    } finally { vi.useRealTimers(); }
   });
 
   it('wires the device records to the reader\'s callbacks (snapshot, written)', async () => {

@@ -36,11 +36,8 @@ let bKapat: () => boolean = () => false;               // B closed if it was ope
 const taraflar = (): OkuyucuTaraf[] => { const b = bYaz ? bTarafi() : null; return b ? [a, b] : [a]; };
 type IcBaglam = Parameters<OkuyucuTaraf['setIcindekilerBaglami']>[0];
 let icBaglamSon: IcBaglam | undefined;                 // main.ts's last context: B takes it when it is built
-// D2-2 P6 (9e): measured in Chromium, an IndexedDB write that starts in pagehide / visibilitychange is lost when the
-// tab goes to another address (12 / 12), one that starts in beforeunload is kept (12 / 12). The pen's device record
-// waits 300 ms after the last stroke (PendingSaver), so those strokes are written already in beforeunload too (the
-// pagehide flush stays for Safari, which may not fire beforeunload).
-if (bYaz) globalThis.addEventListener?.('beforeunload', () => { void servis.saver?.flush(); });
+// D2-2 P6 (9e) → D2-2b: the beforeunload flush of the pen's device record is the service's (okuyucuServis.ts
+// dinleyicileriBagla, with pagehide / visibilitychange), for one book too; nothing is bound here.
 
 // Two books, D1-1: only with ?ikiKitap=1. Without it nothing below runs (no element, class or listener).
 let panel: MiniKitaplikCore | null = null;

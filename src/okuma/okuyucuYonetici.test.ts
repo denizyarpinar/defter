@@ -366,7 +366,7 @@ it('D2-0: the write queue\'s steps reach the service as `yazimDurumu` once its p
   s.dinleyicileriBagla(o);
   s.dinleyicileriBagla(o);   // once
   // the same DOM listeners as before: no new one for the queue
-  expect(kayit).toEqual(['document:visibilitychange', 'window:pagehide', 'window:online', 'window:online']);
+  expect(kayit).toEqual(['document:visibilitychange', 'window:pagehide', 'window:beforeunload', 'window:online', 'window:online']);   // D2-2b: beforeunload too
   yazimBildir(d);
   expect(duyulan).toHaveBeenCalledExactlyOnceWith(d);
 });
