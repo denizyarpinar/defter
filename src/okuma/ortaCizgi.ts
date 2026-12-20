@@ -13,7 +13,7 @@ import type { BoyutDinle } from './okuyucuYonetici';
 //   they had (#app.ik-suruk with --ik-oran0 / --ik-g; styles.css clips them to the new split), so no page is laid
 //   out or drawn again, not even by book mode's ResizeObserver. On release: one yonetici.yerlesimDegisti (one resize).
 // - Double tap / double click: 50 %. Keys while the line has the focus: ← → (top / bottom: ↑ ↓) 5 %, one resize
-//   a step. Limits 30 % – 70 % (a drag past them stops there).
+//   a step. Limits 30 % - 70 %, plus the horizontal pixel floor (a drag past them stops there).
 
 export interface OrtaCizgiKabugu {
   readonly acik: boolean;                 // B on screen
@@ -90,9 +90,19 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
   const yerlesim = (): IkiKitapDuzeni | null => (kabuk.acik ? (kabuk.yerlesim !== undefined ? kabuk.yerlesim : kabuk.duzen()) : null);
   const takas = (): boolean => kabuk.takasli ?? false;
 
+  // Only horizontal two-book layout gets the pixel floor; portrait keeps 30-70 %.
+  // Read the combined boxes, including on resize, rather than a stale drag size.
+  const panelWidth = (): number | undefined => {
+    if ((yerlesim() ?? kabuk.duzen()) !== 'yan') return undefined;
+    return alan(true).boy || undefined;
+  };
+  const sikistir = (x: number): number => oranSikistir(x, panelWidth());
+
   // CSS and the separator's values only; nothing is laid out here.
   const uygula = (x: number): void => {
-    const o = ikiKitapOraniAyarla(x);
+    const o = ikiKitapOraniAyarla(x, panelWidth());
+    kok.setAttribute('aria-valuemin', String(Math.round(sikistir(0) * 100)));
+    kok.setAttribute('aria-valuemax', String(Math.round(sikistir(1) * 100)));
     app.style.setProperty('--ik-oran', String(o));
     const { ilk, ikinci } = cizgiDegeri(o, takas());
     kok.setAttribute('aria-valuenow', String(ilk));
@@ -101,7 +111,7 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
 
   // A new ratio, not while dragging: kept on the device and one relayout (none if it stayed the same).
   const degistir = (x: number): void => {
-    const o = oranSikistir(x);
+    const o = sikistir(x);
     if (o === ikiKitapOrani()) return;
     uygula(o);
     oranSakla(depo, o);
@@ -175,7 +185,7 @@ export function ortaCizgiKur(kabuk: OrtaCizgiKabugu, yonetici: OrtaCizgiYonetici
     if (!suruk.oynadi && Math.abs(p - suruk.p0) < OYNAMA_PX) return;
     suruk.oynadi = true;
     sonDokunus = null;
-    uygula(oranSikistir(ilkPay((p - suruk.bas) / suruk.boy, takas())));   // only --ik-oran: the boxes stay
+    uygula(ilkPay((p - suruk.bas) / suruk.boy, takas()));   // only --ik-oran: the boxes stay
   };
 
   const birak = (e: PointerEvent): void => {

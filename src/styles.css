@@ -1351,3 +1351,18 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
   .fd-ek .fd-metin { flex-basis: 100% }
   .fd-ek button { max-width: 100%; padding: 6px 10px; overflow-wrap: anywhere }
 }
+
+/* D2-3 B2: keep search controls inside either narrow two-book reader.
+   The pen button stays available; only the input gives up its minimum width. */
+#app:is(.ik-yan, .ik-ust) :is(#okuyucu, #okuyucuB).arama .o-ara input { min-width: 0 }
+
+@container okuyucu (max-width: 599px) {
+  /* D2-3 B1: history and colour stay visible in a 392px two-book panel.
+     The remaining tools still use the existing horizontal scroll area. */
+  #app.ik-yan .o-top { gap: 6px }
+  #app.ik-yan .o-kaydir > .o-tgrp:last-child { order: -2 }
+  #app.ik-yan .o-kaydir > .o-secenek { order: -1 }
+}
+
+/* Search close owns its hit area, including over the icon, in two-book mode. */
+#app:is(.ik-yan, .ik-ust) :is(#oAraKapat, #oAraKapatB) svg { pointer-events: none }

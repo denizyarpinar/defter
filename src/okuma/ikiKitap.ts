@@ -23,6 +23,7 @@ export function ikiKitapDuzeni({ w, h }: Olcu): IkiKitapDuzeni | null {
 // The ratio is A's share of the screen (0.3 – 0.7), whichever side A is on: ⇄ only swaps the places, the sizes
 // stay (no relayout, as in slice 1). CSS reads it as --ik-oran on #app (styles.css; absent: 50 %).
 // Kept on the device (localStorage, a plain number; no token), the same in both layouts (a rotation keeps it).
+export const PANEL_MIN_PX = 392;
 export const ORAN_MIN = 0.3;
 export const ORAN_MAX = 0.7;
 export const ORAN_ESIT = 0.5;
@@ -30,9 +31,14 @@ export const ORAN_ADIM = 0.05;
 export const ORAN_ANAHTARI = 'defter.ikiKitap.oran';
 
 // Any number into 30 % – 70 % (4 decimals, so 0.3 + 0.05 steps stay exact); not a number: 50 %.
-export function oranSikistir(x: number): number {
+export function oranSikistir(x: number, panelWidth?: number): number {
+  // The line overlays the panels (no layout gap). Round the pixel floor inward,
+  // so storing a four-decimal ratio can never make either panel smaller.
+  const min = panelWidth && panelWidth > 0
+    ? Math.min(ORAN_ESIT, Math.max(ORAN_MIN, Math.ceil(PANEL_MIN_PX / panelWidth * 1e4) / 1e4))
+    : ORAN_MIN;
   if (!Number.isFinite(x)) return ORAN_ESIT;
-  return Math.round(Math.min(ORAN_MAX, Math.max(ORAN_MIN, x)) * 1e4) / 1e4;
+  return Math.round(Math.min(ORAN_MAX, 1 - min, Math.max(min, x)) * 1e4) / 1e4;
 }
 
 // The first side on screen (left / top) from A's share, and back: the same function (⇄ puts A second).
@@ -58,7 +64,7 @@ export function oranSakla(depo: () => Depo, oran: number): void {
 
 let oran = ORAN_ESIT;
 export const ikiKitapOrani = (): number => oran;
-export function ikiKitapOraniAyarla(x: number): number { oran = oranSikistir(x); return oran; }
+export function ikiKitapOraniAyarla(x: number, panelWidth?: number): number { oran = oranSikistir(x, panelWidth); return oran; }
 
 export const kilitOku = (search: string): boolean => new URLSearchParams(search).get('ikiKitap') === '1';
 

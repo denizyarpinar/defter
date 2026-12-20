@@ -14,7 +14,7 @@
 // Usage: node scripts/orta-cizgi-kontrol.mjs [output folder]   (port 5222; exit 0 = all passed)
 // Self-contained on purpose: the A0 helpers accept only ports 5210 / 5211.
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
@@ -22,6 +22,9 @@ import { chromium } from 'playwright-core';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 5222;
+// Read the production constant, keeping the browser expectations tied to it.
+const PANEL_MIN_PX = Number(readFileSync(join(ROOT, 'src/okuma/ikiKitap.ts'), 'utf8').match(/PANEL_MIN_PX = (\d+)/)[1]);
+const MIN = Math.max(.3, Math.ceil(PANEL_MIN_PX / 1180 * 1e4) / 1e4), MAX = Math.round((1 - MIN) * 1e4) / 1e4;
 const ORIGIN = `http://localhost:${PORT}`;
 const OUT = resolve(process.argv[2] ?? 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/5-dilim2/D2-1/P2-cizgi/orta-cizgi-kontrol');
 // as A0 / iki-kitap-kontrol: software rendering, the same pixels on every machine
@@ -221,7 +224,7 @@ async function main() {
         yarilar(o, 0.5, W, H, sorun, 'D1');
         const a = o.attrs ?? {};
         if (!o.cizgi?.gorunur || o.cizgi.yerlesim !== 'yan') sorun(`çizgi görünmüyor ${JSON.stringify(o.cizgi)}`);
-        if (a.role !== 'separator' || a['aria-orientation'] !== 'vertical' || a['aria-valuenow'] !== '50' || a['aria-valuemin'] !== '30' || a['aria-valuemax'] !== '70') sorun(`aria ${JSON.stringify(a)}`);
+        if (a.role !== 'separator' || a['aria-orientation'] !== 'vertical' || a['aria-valuenow'] !== '50' || a['aria-valuemin'] !== String(Math.round(MIN * 100)) || a['aria-valuemax'] !== String(Math.round(MAX * 100))) sorun(`aria ${JSON.stringify(a)}`);
         if (a['aria-label'] !== 'Kitaplar arası bölme' || a['aria-valuetext'] !== 'Sol %50, sağ %50' || !a.title?.includes('← →') || a['aria-description'] !== a.title) sorun(`etiket / metin ${JSON.stringify(a)}`);
         if (o.tabIndex !== 0) sorun(`tabindex ${o.tabIndex}`);
         if (!(o.tutamak.w >= 44 && o.tutamak.h >= 44) || o.ayirac.w < 44) sorun(`dokunma alanı ${JSON.stringify({ tutamak: o.tutamak, ayirac: o.ayirac })}`);
@@ -237,14 +240,14 @@ async function main() {
         const once = await olc(page); k.tuvalOnce = await tuvalIz(page);
         k.surerken = await fareSurukle(page, 40, { ara: async () => {
           const s = await surerkenKontrol(page, once, sorun, 'D2', 'D2-1180-surerken.png');
-          if (s.oran !== '0.3') sorun(`sınırda durmadı: --ik-oran ${s.oran}`);
+          if (s.oran !== String(MIN)) sorun(`sınırda durmadı: --ik-oran ${s.oran}`);
           return s;
         } });
         const { o } = await biraktiktan(page, once, sorun, 'D2'); k.olcu = o;
-        yarilar(o, 0.3, W, H, sorun, 'D2');
-        if (o.depo !== '0.3') sorun(`cihaza yazılmadı: ${o.depo}`);
+        yarilar(o, MIN, W, H, sorun, 'D2');
+        if (o.depo !== String(MIN)) sorun(`cihaza yazılmadı: ${o.depo}`);
         if (Math.abs(o.ic.a.w - o.a.w) > 30) sorun(`A bırakınca yeniden düzenlenmedi ${JSON.stringify(o.ic)}`);
-        if (o.attrs['aria-valuenow'] !== '30' || o.attrs['aria-valuetext'] !== 'Sol %30, sağ %70') sorun(`aria ${JSON.stringify(o.attrs)}`);
+        if (o.attrs['aria-valuenow'] !== '33' || o.attrs['aria-valuetext'] !== 'Sol %33, sağ %67') sorun(`aria ${JSON.stringify(o.attrs)}`);
         await page.mouse.move(0, 0);
         await page.screenshot({ path: join(OUT, 'D2-1180-30.png') });
       });
@@ -253,8 +256,8 @@ async function main() {
         const once = await olc(page); await tuvalIz(page);
         k.surerken = await fareSurukle(page, W - 20, { ara: () => surerkenKontrol(page, once, sorun, 'D3') });
         const { o } = await biraktiktan(page, once, sorun, 'D3'); k.olcu = o;
-        yarilar(o, 0.7, W, H, sorun, 'D3');
-        if (o.depo !== '0.7') sorun(`cihaz ${o.depo}`);
+        yarilar(o, MAX, W, H, sorun, 'D3');
+        if (o.depo !== String(MAX)) sorun(`cihaz ${o.depo}`);
         await page.mouse.move(0, 0);
         await page.screenshot({ path: join(OUT, 'D3-1180-70.png') });
       });
@@ -269,9 +272,9 @@ async function main() {
       });
 
       await durum('D5 1180 çift tık → %50, tek resize', async (k, sorun) => {
-        await fareSurukle(page, 0.7 * W); await page.waitForTimeout(900);
+        await fareSurukle(page, MAX * W); await page.waitForTimeout(900);
         const once = await olc(page);
-        if (once.oran !== '0.7') sorun(`hazırlık %70 olmadı: ${once.oran}`);
+        if (once.oran !== String(MAX)) sorun(`hazırlık %70 olmadı: ${once.oran}`);
         const m = tutamakMerkez(once);
         await page.mouse.dblclick(m.x, m.y);
         const { o } = await biraktiktan(page, once, sorun, 'D5'); k.olcu = o;
@@ -297,11 +300,11 @@ async function main() {
         for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
         await page.waitForTimeout(700);
         const son = await olc(page); k.olcu = son;
-        yarilar(son, 0.7, W, H, sorun, 'D6 →×10');
+        yarilar(son, MAX, W, H, sorun, 'D6 →×10');
         if (son.cizgi.boyutSayisi - iki.cizgi.boyutSayisi !== 6) sorun(`40→70: ${son.cizgi.boyutSayisi - iki.cizgi.boyutSayisi} resize (6 beklenir)`);
         if (JSON.stringify(son.sayfa) !== JSON.stringify(once.sayfa)) sorun('ok tuşu sayfa çevirdi (→)');
         await page.keyboard.press('ArrowUp');   // not this layout's axis
-        if ((await olc(page)).oran !== '0.7') sorun('↑ yan düzende oranı değiştirdi');
+        if ((await olc(page)).oran !== String(MAX)) sorun('↑ yan düzende oranı değiştirdi');
         await page.evaluate(() => document.activeElement?.blur());
       });
 
@@ -309,8 +312,8 @@ async function main() {
         await t.yukle();
         await ikiKitapAc(page);
         const o = await olc(page); k.olcu = o;
-        if (o.depo !== '0.7' || o.oran !== '0.7') sorun(`depo ${o.depo}, --ik-oran ${o.oran}`);
-        yarilar(o, 0.7, W, H, sorun, 'D7');
+        if (o.depo !== String(MAX) || o.oran !== String(MAX)) sorun(`depo ${o.depo}, --ik-oran ${o.oran}`);
+        yarilar(o, MAX, W, H, sorun, 'D7');
         await page.screenshot({ path: join(OUT, 'D7-1180-yenile-70.png') });
       });
       k_hatalar(t, '1180');
@@ -328,19 +331,19 @@ async function main() {
         await page.locator('#oSliderB').evaluate(el => { el.value = String(Math.min(3, Number(el.max))); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }).catch(() => {});
         await page.waitForTimeout(900);
         const once = await olc(page); k.once = once;
-        yarilar(once, 0.3, 1180, 820, sorun, 'D8 önce');
+        yarilar(once, MIN, 1180, 820, sorun, 'D8 önce');
         await page.setViewportSize({ width: 820, height: 1180 });
         await page.waitForTimeout(1500);
         const dik = await olc(page); k.dik = dik;
-        if (!dik.sinif.includes('ik-ust') || dik.attrs['aria-orientation'] !== 'horizontal' || dik.attrs['aria-valuetext'] !== 'Üst %30, alt %70') sorun(`dikte düzen ${dik.sinif} ${JSON.stringify(dik.attrs)}`);
-        yarilar(dik, 0.3, 820, 1180, sorun, 'D8 dik');
-        if (dik.oran !== '0.3' || dik.depo !== '0.3') sorun(`oran ${dik.oran} / ${dik.depo}`);
+        if (!dik.sinif.includes('ik-ust') || dik.attrs['aria-orientation'] !== 'horizontal' || dik.attrs['aria-valuetext'] !== 'Üst %33, alt %67') sorun(`dikte düzen ${dik.sinif} ${JSON.stringify(dik.attrs)}`);
+        yarilar(dik, MIN, 820, 1180, sorun, 'D8 dik');
+        if (dik.oran !== String(MIN) || dik.depo !== String(MIN)) sorun(`oran ${dik.oran} / ${dik.depo}`);
         if (JSON.stringify(dik.sayfa) !== JSON.stringify(once.sayfa)) sorun(`döndürünce sayfa değişti ${JSON.stringify([once.sayfa, dik.sayfa])}`);
         await page.screenshot({ path: join(OUT, 'D8-donmus-820-30.png') });
         await page.setViewportSize({ width: 1180, height: 820 });
         await page.waitForTimeout(1500);
         const geri = await olc(page); k.geri = geri;
-        yarilar(geri, 0.3, 1180, 820, sorun, 'D8 geri');
+        yarilar(geri, MIN, 1180, 820, sorun, 'D8 geri');
         if (JSON.stringify(geri.sayfa) !== JSON.stringify(once.sayfa)) sorun(`geri döndürünce sayfa değişti ${JSON.stringify([once.sayfa, geri.sayfa])}`);
       });
 
@@ -350,13 +353,13 @@ async function main() {
         await page.waitForTimeout(600);
         const o = await olc(page); k.olcu = o;
         if (!o.sinif.includes('ik-takas')) sorun('takas sınıfı yok');
-        yarilar(o, 0.3, 1180, 820, sorun, 'D11');
+        yarilar(o, MIN, 1180, 820, sorun, 'D11');
         if (o.cizgi.boyutSayisi !== once.cizgi.boyutSayisi) sorun(`takasta ${o.cizgi.boyutSayisi - once.cizgi.boyutSayisi} resize`);
         if (!await tuvalAyni(page)) sorun('takasta tuval değişti');
-        if (o.attrs['aria-valuenow'] !== '70' || o.attrs['aria-valuetext'] !== 'Sol %70, sağ %30') sorun(`aria ${JSON.stringify(o.attrs)}`);
+        if (o.attrs['aria-valuenow'] !== '67' || o.attrs['aria-valuetext'] !== 'Sol %67, sağ %33') sorun(`aria ${JSON.stringify(o.attrs)}`);
         await page.screenshot({ path: join(OUT, 'D11-1180-takas-30.png') });
         await page.locator('#okuyucuB .o-yer').click(); await page.waitForTimeout(400);
-        yarilar(await olc(page), 0.3, 1180, 820, sorun, 'D11 geri');
+        yarilar(await olc(page), MIN, 1180, 820, sorun, 'D11 geri');
       });
 
       await durum('D12 mini kitaplık paneli oranı izler', async (k, sorun) => {
@@ -368,12 +371,12 @@ async function main() {
         await page.waitForTimeout(800);
         const p = await page.locator('#ikPanel').evaluate(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
         k.panel = p;
-        if (!yakin(p.x, 354) || !yakin(p.w, 826) || p.h !== 820) sorun(`panel %30'a göre değil ${JSON.stringify(p)}`);
+        if (!yakin(p.x, MIN * 1180) || !yakin(p.w, (1 - MIN) * 1180) || p.h !== 820) sorun(`panel %30'a göre değil ${JSON.stringify(p)}`);
         await page.screenshot({ path: join(OUT, 'D12-1180-panel-30.png') });
         await page.setViewportSize({ width: 820, height: 1180 }); await page.waitForTimeout(1200);
         const pd = await page.locator('#ikPanel').evaluate(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).catch(() => null);
         k.panelDik = pd;
-        if (pd && (!yakin(pd.y, 354) || !yakin(pd.h, 826))) sorun(`dikte panel %30'a göre değil ${JSON.stringify(pd)}`);
+        if (pd && (!yakin(pd.y, MIN * 1180) || !yakin(pd.h, (1 - MIN) * 1180))) sorun(`dikte panel %30'a göre değil ${JSON.stringify(pd)}`);
       });
       k_hatalar(t, 'döndürme');
       await t.context.close();
@@ -431,7 +434,7 @@ async function main() {
           const once = await olc(t.page);
           await fareSurukle(t.page, 354);
           const { o } = await biraktiktan(t.page, once, sorun, 'D13 reduce');
-          yarilar(o, 0.3, 1180, 820, sorun, 'D13 reduce');
+          yarilar(o, MIN, 1180, 820, sorun, 'D13 reduce');
         } else if (sifir(s.tutamakOnce.gecis)) sorun(`no-preference: tutamak geçişi bekleniyordu ${JSON.stringify(s.tutamakOnce)}`);
         k_hatalar(t, `D13 ${motion}`);
         await t.context.close();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ORAN_ANAHTARI, ikiKitapOrani, ikiKitapSifirla, type IkiKitapDuzeni } from './ikiKitap';
+import { ORAN_ANAHTARI, PANEL_MIN_PX, oranSikistir, ikiKitapOrani, ikiKitapSifirla, type IkiKitapDuzeni } from './ikiKitap';
 import { ortaCizgiKur, type OrtaCizgiKabugu } from './ortaCizgi';
 import { OkuyucuYonetici, type YonetilenTaraf } from './okuyucuYonetici';
 // @ts-expect-error Node built-in used by this test; the project has no @types/node dependency (as okuyucuDom.test.ts).
@@ -197,12 +197,13 @@ describe('the line: element, values, shown with B', () => {
     const k = kur({ depoBozuk: true });
     expect(k.css('--ik-oran')).toBe('0.5');
     k.bAc(); expect(() => k.surukle(590, 354)).not.toThrow();
-    expect(ikiKitapOrani()).toBe(0.3);
+    expect(ikiKitapOrani()).toBe(0.3323);
   });
 });
 
 describe('the line: drag', () => {
-  it.each([[0.3, 354], [0.7, 826], [0.5, 590]])('to %f (x %i of 1180): while it lasts only CSS, no resize; on release one resize, kept on the device', (oran, x) => {
+  it.each([[0.3, 354], [0.7, 826], [0.5, 590]])('to %f (x %i of 1180): while it lasts only CSS, no resize; on release one resize, kept on the device', (requested, x) => {
+    const oran = oranSikistir(requested, 1180);
     const k = kur({ kayitli: oran === 0.5 ? '0.35' : '0.5' });
     k.bAc();
     const bas = k.pd(oran === 0.5 ? 413 : 590);
@@ -213,7 +214,7 @@ describe('the line: drag', () => {
     expect(k.css('--ik-g')).toBe('1180px');
     for (const p of [500, 450, 400, x + 3, x]) k.pm(p);
     expect(k.css('--ik-oran')).toBe(String(oran));
-    expect(k.cizgi.getAttribute('aria-valuenow')).toBe(String(oran * 100));
+    expect(k.cizgi.getAttribute('aria-valuenow')).toBe(String(Math.round(oran * 100)));
     expect(k.resize()).toBe(0);                 // no relayout while dragging
     expect(k.a.resize).not.toHaveBeenCalled();
     expect(k.kayit.get(ORAN_ANAHTARI)).toBe(oran === 0.5 ? '0.35' : '0.5');   // not yet
@@ -232,10 +233,10 @@ describe('the line: drag', () => {
   it('past the limits it stops at 30 % / 70 % (the strip takes presses too)', () => {
     const k = kur();
     k.bAc();
-    k.pd(590, {}, k.serit); k.pm(10); expect(k.css('--ik-oran')).toBe('0.3'); k.pm(-200); expect(k.css('--ik-oran')).toBe('0.3');
-    k.pm(1170); expect(k.css('--ik-oran')).toBe('0.7'); k.pm(5000); expect(k.css('--ik-oran')).toBe('0.7');
+    k.pd(590, {}, k.serit); k.pm(10); expect(k.css('--ik-oran')).toBe('0.3323'); k.pm(-200); expect(k.css('--ik-oran')).toBe('0.3323');
+    k.pm(1170); expect(k.css('--ik-oran')).toBe('0.6677'); k.pm(5000); expect(k.css('--ik-oran')).toBe('0.6677');
     k.pu(5000);
-    expect([ikiKitapOrani(), k.resize()]).toEqual([0.7, 1]);
+    expect([ikiKitapOrani(), k.resize()]).toEqual([0.6677, 1]);
   });
 
   it('top / bottom: the pointer\'s y in the halves\' height; after ⇄ the first side is B (A = 1 - share)', () => {
@@ -282,7 +283,7 @@ describe('the line: drag', () => {
     k.cizgi.yay('pointermove', { pointerId: 2, clientX: 354, clientY: 400 });
     expect(k.css('--ik-oran')).toBe('0.5');
     k.pm(354); k.pu(354);
-    expect([ikiKitapOrani(), k.resize()]).toEqual([0.3, 1]);
+    expect([ikiKitapOrani(), k.resize()]).toEqual([0.3323, 1]);
   });
 
   it('a press gives the line no focus (mousedown default prevented): the arrows stay the reader\'s after a drag', () => {
@@ -301,7 +302,7 @@ describe('the line: drag', () => {
     expect([k.resize(), ikiKitapOrani()]).toEqual([1, 0.35]);
     k.pd(413); k.pm(826);
     k.bKapat();
-    expect([k.resize(), k.belge.app.siniflar.has('ik-suruk'), k.cizgi.hidden, k.kayit.get(ORAN_ANAHTARI)]).toEqual([2, false, true, '0.7']);
+    expect([k.resize(), k.belge.app.siniflar.has('ik-suruk'), k.cizgi.hidden, k.kayit.get(ORAN_ANAHTARI)]).toEqual([2, false, true, '0.6677']);
   });
 });
 
@@ -311,9 +312,9 @@ describe('the line: double tap, keys', () => {
     k.bAc();
     k.pd(826, { pointerType: 'touch' }); k.pu(826); k.ileri(500);
     k.pd(826, { pointerType: 'touch' }); k.pu(826);
-    expect([ikiKitapOrani(), k.resize()]).toEqual([0.7, 0]);                 // 500 ms apart
+    expect([ikiKitapOrani(), k.resize()]).toEqual([0.6677, 0]);                 // 500 ms apart
     k.ileri(500); k.pd(826); k.pu(826); k.ileri(100); k.pd(870); k.pu(870);
-    expect([ikiKitapOrani(), k.resize()]).toEqual([0.7, 0]);                 // 44 px apart
+    expect([ikiKitapOrani(), k.resize()]).toEqual([0.6677, 0]);                 // 44 px apart
     k.ileri(500); k.pd(826); k.pu(826); k.ileri(200); k.pd(830); k.pu(830);
     expect([ikiKitapOrani(), k.resize(), k.kayit.get(ORAN_ANAHTARI)]).toEqual([0.5, 1, '0.5']);
     k.ileri(500); k.pd(590); k.pu(590); k.ileri(100); k.pd(590); k.pu(590);
@@ -334,12 +335,12 @@ describe('the line: double tap, keys', () => {
     k.bAc(); k.cizgi.focus();
     const yol: number[] = [];
     for (let i = 0; i < 6; i++) { const e = k.pencere.tus('ArrowLeft', k.cizgi); expect([e.defaultPrevented, e.durdu]).toEqual([true, true]); yol.push(ikiKitapOrani()); }
-    expect(yol).toEqual([0.45, 0.4, 0.35, 0.3, 0.3, 0.3]);
+    expect(yol).toEqual([0.45, 0.4, 0.35, 0.3323, 0.3323, 0.3323]);
     expect(k.resize()).toBe(4);
     for (let i = 0; i < 10; i++) k.pencere.tus('ArrowRight', k.cizgi);
-    expect([ikiKitapOrani(), k.resize(), k.kayit.get(ORAN_ANAHTARI)]).toEqual([0.7, 12, '0.7']);
+    expect([ikiKitapOrani(), k.resize(), k.kayit.get(ORAN_ANAHTARI)]).toEqual([0.6677, 11, '0.6677']);
     expect(k.a.keydown).not.toHaveBeenCalled();   // OkuyucuYonetici's listener (the page turn) never got these
-    expect(k.cizgi.getAttribute('aria-valuetext')).toBe('Sol %70, sağ %30');
+    expect(k.cizgi.getAttribute('aria-valuetext')).toBe('Sol %67, sağ %33');
   });
 
   it('keys elsewhere, other keys, modifiers or the other axis: the reader gets them, the ratio stays', () => {
@@ -389,9 +390,9 @@ describe('the line: ⇄', () => {
     expect([g.hedef, g.secenek]).toEqual([k.belge.app, { attributes: true, attributeFilter: ['class'] }]);
     k.bAc();
     k.kabuk.takasli = true; g.tetikle();
-    expect([k.cizgi.getAttribute('aria-valuenow'), k.cizgi.getAttribute('aria-valuetext'), ikiKitapOrani(), k.resize()]).toEqual(['70', 'Sol %70, sağ %30', 0.3, 0]);
+    expect([k.cizgi.getAttribute('aria-valuenow'), k.cizgi.getAttribute('aria-valuetext'), ikiKitapOrani(), k.resize()]).toEqual(['67', 'Sol %67, sağ %33', 0.3323, 0]);
     k.kabuk.takasli = false; g.tetikle();
-    expect(k.cizgi.getAttribute('aria-valuetext')).toBe('Sol %30, sağ %70');
+    expect(k.cizgi.getAttribute('aria-valuetext')).toBe('Sol %33, sağ %67');
     k.birak();
     expect(g.bagli).toBe(false);
   });
@@ -453,7 +454,7 @@ describe('the line: the pill grip', () => {
     try {
       const k = kur({ kayitli: '0.7' });
       k.bAc();
-      expect(k.cizgi.getAttribute('aria-valuenow')).toBe('70');
+      expect(k.cizgi.getAttribute('aria-valuenow')).toBe('67');
       k.pd(826); k.pu(826); k.ileri(500); k.pd(826); k.pu(826);
       k.surukle(826, 767);
       expect(k.pencere.tus('ArrowLeft', k.cizgi).durdu).toBe(true);
@@ -495,5 +496,31 @@ describe('the line: the pill grip', () => {
     expect(blok.match(/^\.ik-cizgi-tutamak::before \{/gm)).toHaveLength(1);   // one look for the grip
     expect(blok).toContain('.ik-cizgi:focus-visible .ik-cizgi-tutamak::before { outline: 2px solid var(--accent); outline-offset: 3px }');
     expect(styles).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.ik-cizgi, \.ik-cizgi \*, \.ik-cizgi::before, \.ik-cizgi::after, \.ik-cizgi \*::before, \.ik-cizgi \*::after \{ transition: none !important; animation: none !important \} \}/);
+  });
+});
+
+describe('D2-3 horizontal pixel floor on every input route', () => {
+  it.each([1180, 1280, 1920, 780])('%i px: saved ratio, drag, keys, double tap and resize', w => {
+    const k = kur({ w, h: 600, kayitli: '0.7' });
+    k.bAc('yan');
+    const low = oranSikistir(0, w), high = oranSikistir(1, w);
+    expect(ikiKitapOrani()).toBe(high);
+    k.surukle(w * high, -100);
+    expect(ikiKitapOrani()).toBe(low);
+    for (let i = 0; i < 12; i++) k.pencere.tus('ArrowRight', k.cizgi);
+    expect(ikiKitapOrani()).toBe(high);
+    k.kutular();
+    k.pd(w * high); k.pu(w * high); k.ileri(100);
+    k.pd(w * high); k.pu(w * high);
+    expect(ikiKitapOrani()).toBe(0.5);
+    k.surukle(w / 2, w + 100);
+    // The fake rectangles resize independently, like the browser's CSS boxes.
+    k.belge.reader.kutu = { left: 0, top: 0, width: 400, height: 600 };
+    k.belge.readerB.kutu = { left: 400, top: 0, width: 400, height: 600 };
+    k.yonetici.resize();
+    expect(ikiKitapOrani()).toBe(oranSikistir(high, 800));
+    expect(ikiKitapOrani() * 800).toBeGreaterThanOrEqual(PANEL_MIN_PX);
+    expect((1 - ikiKitapOrani()) * 800).toBeGreaterThanOrEqual(PANEL_MIN_PX);
+    k.birak();
   });
 });

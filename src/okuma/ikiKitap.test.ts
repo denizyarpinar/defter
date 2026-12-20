@@ -3,7 +3,7 @@ import { transformWithOxc } from 'vite';
 import { PDFDocument } from 'pdf-lib';
 import readerSource from './OkuyucuTaraf.ts?raw';
 import {
-  IkiKitapKabugu, ORAN_ANAHTARI, cizgiDegeri, gizliTut, ikiKitapAcik, ikiKitapDuzeni, ikiKitapOrani, ikiKitapOraniAyarla, ikiKitapSifirla, ilkPay, kilitOku,
+  IkiKitapKabugu, PANEL_MIN_PX, ORAN_ANAHTARI, cizgiDegeri, gizliTut, ikiKitapAcik, ikiKitapDuzeni, ikiKitapOrani, ikiKitapOraniAyarla, ikiKitapSifirla, ilkPay, kilitOku,
   oranOku, oranSakla, oranSikistir, yakinlastirmayiKapat, type KabukTarafi, type Olcu,
 } from './ikiKitap';
 import { B_KAPALI, bKapali } from './ikiKitapBayrak';
@@ -530,5 +530,21 @@ describe('D2-0: the empty hooks', () => {
     birak();
     yazimBildir(d);
     expect(duyulan).toHaveBeenCalledTimes(n + 1);
+  });
+});
+
+describe('D2-3 pixel and percentage floors', () => {
+  it.each([1180, 1280, 1920, 784, 780, 600])('%i px: both floors, or equal halves when impossible', width => {
+    const low = oranSikistir(0, width), high = oranSikistir(1, width);
+    expect(low + high).toBe(1);
+    if (width < 2 * PANEL_MIN_PX) {
+      expect([low, high]).toEqual([0.5, 0.5]);
+    } else {
+      expect(low * width).toBeGreaterThanOrEqual(PANEL_MIN_PX);
+      expect((1 - high) * width).toBeGreaterThanOrEqual(PANEL_MIN_PX);
+      expect(low).toBeGreaterThanOrEqual(0.3);
+      expect(high).toBeLessThanOrEqual(0.7);
+      if (width === 1920) expect([low, high]).toEqual([0.3, 0.7]);
+    }
   });
 });

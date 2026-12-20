@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/5-dilim2/D2-1';
 const OUT = resolve(process.argv[2] ?? join(BASE, 'P3-arama/duman'));
-const LOCK = join(BASE, 'tarayici-kilidi');
+const LOCK = process.env.D2_LOCK ?? join(BASE, 'tarayici-kilidi');
 const RENDER = 'C:/Users/yarpi/Projeler/ajan-ofisi/pano/veri/render-kilidi.txt';
 const ORIGIN = 'http://localhost:5223';
 const wait = ms => new Promise(r => setTimeout(r, ms));
