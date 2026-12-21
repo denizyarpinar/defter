@@ -54,7 +54,7 @@ async function fresh(browser, w, h, lang = 'tr', lock = true, motion = 'reduce',
         document.head.append(style);
       }, { once: true });
     });
-    await page.goto(`${ORIGIN}/?demo${lock ? '&ikiKitap=1' : ''}&lang=${lang}`, { waitUntil: 'load' });
+    await page.goto(`${ORIGIN}/?demo${lock ? '&ikiKitap=1' : '&ikiKitap=0'}&lang=${lang}`, { waitUntil: 'load' });
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#loading')).display === 'none', null, { timeout: 60000 });
     await page.locator('#reader:not([hidden])').waitFor(); await page.evaluate(() => document.fonts.ready);
     if (lock) await page.waitForFunction(() => window.__ikiKitap?.durum().panel.acik === false);

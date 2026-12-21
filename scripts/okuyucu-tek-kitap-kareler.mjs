@@ -21,6 +21,10 @@ export const FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', 
 // S9 DEV group (--dev): the same atlas package and made-up read pages as scripts/temiz-yazi-okuyucu-kontrol.mjs.
 // The package is outside the repo and only read.
 let DEV = false;
+// Two books are on by default since 21 Dec (src/okuma/ikiKitap.ts kilitOku). The A0 baselines were taken without them,
+// so the frames open with ?ikiKitap=0 (the off switch: the single-book reader of the baselines) unless --bayraksiz is
+// given (the address as users get it; expected difference: only the two-books button). Importers get ?ikiKitap=0.
+let ADRES_EKI = '&ikiKitap=0';
 export const ATLAS_PAKET = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '..', 'defter-test-dosyalari', 'atlas', '4-paket');
 function temizAtlas() {
   if (!existsSync(join(ATLAS_PAKET, 'el-yazisi-atlas.json'))) return null;
@@ -120,7 +124,7 @@ export async function freshPage(browser, lang = 'tr', emptyTopic = false) {
       };
       document.addEventListener('DOMContentLoaded', apply, { once: true });
     });
-    await page.goto(`${ORIGIN}/?demo&lang=${lang}`, { waitUntil: 'load' });
+    await page.goto(`${ORIGIN}/?demo${ADRES_EKI}&lang=${lang}`, { waitUntil: 'load' });
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#loading')).display === 'none', null, { timeout: 30000 });
     await page.evaluate(() => document.fonts.ready);
     await page.locator('#reader:not([hidden])').waitFor();
@@ -270,10 +274,11 @@ export async function pixelDiff(a, b, sideBySide) {
 export async function main(args = process.argv.slice(2)) {
   const option = key => { const i = args.indexOf(key); return i < 0 ? undefined : args[i + 1]; };
   const baseline = option('--karsilastir'), out = option('--temel') ?? option('--cikti');
-  if (!out || (!!baseline === !!option('--temel'))) throw new Error('Kullanım: --temel <klasör> VEYA --karsilastir <temel> --cikti <klasör> [--sadece S2,S5] [--boy 1180x820] [--dev (A0_PORT=5211, yalnız S9)]');
+  if (!out || (!!baseline === !!option('--temel'))) throw new Error('Kullanım: --temel <klasör> VEYA --karsilastir <temel> --cikti <klasör> [--sadece S2,S5] [--boy 1180x820] [--dev (A0_PORT=5211, yalnız S9)] [--bayraksiz (?ikiKitap=0 olmadan)]');
   if (baseline && resolve(out) === resolve(baseline)) throw new Error('Temel üzerine karşılaştırma yazılamaz.');
   // --dev: S9 (Temiz yazı sahte) only exists in the Vite development server; a separate group on port 5211.
   DEV = args.includes('--dev');
+  if (args.includes('--bayraksiz')) ADRES_EKI = '';
   if (DEV && PORT !== 5211) throw new Error('--dev yalnız A0_PORT=5211 ile çalışır (5210 dist/preview içindir).');
   const states = option('--sadece')?.split(',') ?? (DEV ? ['S9'] : ['S1', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10']);
   // S5b (A1) is a separate baseline (temel-s5b-1/2): only with --sadece S5b, so the default 88 records stay unchanged.
@@ -328,7 +333,7 @@ export async function main(args = process.argv.slice(2)) {
     } };
     await Promise.all([worker(), worker()]);
     json(join(out, 'yeniden-denemeler.json'), retries);
-    json(join(out, 'kosu.json'), { chrome: browsers[0].version(), sunucu: DEV ? 'vite dev (kaynak, DEV kancaları)' : 'vite preview (dist)', flags: FLAGS, negatifKontrol: process.env.A0_NEGATIF === '1', sabitSaat: '2026-12-05T11:00:00Z', saniye: (Date.now() - started) / 1000, cekilen: records.filter(r => r.sha256).length, yok: records.filter(r => r.yok).length, hata: records.filter(r => r.hata).length });
+    json(join(out, 'kosu.json'), { chrome: browsers[0].version(), adres: `/?demo${ADRES_EKI}&lang=tr|en`, sunucu: DEV ? 'vite dev (kaynak, DEV kancaları)' : 'vite preview (dist)', flags: FLAGS, negatifKontrol: process.env.A0_NEGATIF === '1', sabitSaat: '2026-12-05T11:00:00Z', saniye: (Date.now() - started) / 1000, cekilen: records.filter(r => r.sha256).length, yok: records.filter(r => r.yok).length, hata: records.filter(r => r.hata).length });
   } finally { await Promise.allSettled(browsers.map(b => b.close())); await server.stop(); }
   const differences = [];
   if (baseline) {

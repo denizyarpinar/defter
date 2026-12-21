@@ -1,13 +1,13 @@
 # CURRENT_STATE
 
-Son güncelleyen: Claude, 21 Aralık 2026 · iki kitap yan yana (1. ve 2. dilim) main'e alındı, push yok
+Son güncelleyen: Claude (Opus), 21 Aralık 2026 · iki kitap Klasik'te varsayılan açık (dal iki-kitap/kilit-klasik, commit/push yok)
 ## Git ve yayın
 - İş bölümü: 4 Kasım 2026'dan beri B planı (ChatGPT planlar/kontrol eder, Codex kodlar). Claude limiti sıfırlanınca A planına dönülür.
 - main = production https://mydefter.app; faz-6 = önizleme.
 - Z-1 canlıda: iPad bayat dokunma onarımı; main ve faz-6 aynı Z-1 commit'inde.
 - 6.6-3b + 6.6-3c canlıda; KONU_TASI=true, taşıma için adres parametresi gerekmiyor.
 - Geri alma: KONU_TASI=false (parametresiz taşıma kapanır; ?konuTasi=1 geliştirme açılışı kalır), ?konuAra=0 (arama kapanır).
-- İki kitap yan yana (dal iki-kitap/d2-sozlesme, e12a2ee) main'e fast-forward alındı (Deniz 21 Ara 00:17); push/canlı ayrı onay. Yalnız ?ikiKitap=1 ile açılır; varsayılan kapalı. Tek kitapta değişen: kapanışta kalem kaydı beforeunload'da hemen yazılır (D2-2b). A1/A2 dalı codex/a1-giris-kurulum main'de değil.
+- İki kitap yan yana (dal iki-kitap/d2-sozlesme, e12a2ee) main'e fast-forward alındı (Deniz 21 Ara 00:17); push/canlı ayrı onay. 21 Ara (Deniz onayı): Klasik odada varsayılan AÇIK; kapatma anahtarı ?ikiKitap=0 (yalnız 0 kapatır; ?ikiKitap=1 ve başka değerler açık). Tema odaları main'e gelince orada kapalı başlamalı (ikiKitap.ts yorumu). Tek kitapta değişen: kapanışta kalem kaydı beforeunload'da hemen yazılır (D2-2b). A1/A2 dalı codex/a1-giris-kurulum main'de değil.
 ## Bitenler (özet)
 - A1: giriş açıklaması seçili dilde; demo/Drive örneği ayrımı ve kurulum metinleri sade. Boş Drive kitaplığının mevcut düğmesi kalıcı ilk kitap yönlendirmesi; görünürlük, auth/Drive ve duyuru mantığı değişmedi.
 - A1 doğrulama: aynı tarayıcı test dosyasıyla önce 72 beklenen hata, sonra 0 hata; 24 akış ve TR/EN × 4 boyutta 40 ekran. 2196/2196 test, typecheck/build/dil geçti (942 anahtar); mevcut 22 duyuru senaryosu geçti. Windows ve fiziksel iPad Safari doğrulamaları başarılı.
@@ -34,7 +34,7 @@ Son güncelleyen: Claude, 21 Aralık 2026 · iki kitap yan yana (1. ve 2. dilim)
 - E-1: 2170/2170 test (170 dosya), typecheck/build/dil geçti (927 TR/EN anahtar, 0 dil hatası); Playwright 390×844 / 1180×820 / 1920×1080 × EN/TR: 58 px tek satır, dış taşma yok; yenileme/Pencil dönüşü testli. Gerçek iPad bekliyor.
 - Sahte Drive + Playwright 390×844 / 1180×820 × EN/TR: taşıma, boş ünite, Geri al, Tekrar dene, Vazgeç, toparlama geçti; dil:ekran 160 ekran, taşma 0.
 ## Sıradaki
-0. İki kitap: push/canlı öncesi gerçek Drive V2-V16 denemesi (main'e bu deneme yapılmadan alındı); sonra Deniz'in "canlıya al" onayı. Kozmetik: B 392 px'te 1-2 px glif kırpıntısı.
+0. İki kitap: push/canlı öncesi gerçek Drive V2-V16 denemesi; sonra Deniz'in "canlıya al" onayı. Varsayılan-açık dalı (iki-kitap/kilit-klasik) kontrol + A0 tam koşu (okuyucu-tek-kitap-kareler varsayılan ?ikiKitap=0, --bayraksiz) sonra CEO commit/push; Deniz bayraksız adresle dener. Kozmetik: B 392 px'te 1-2 px glif kırpıntısı.
 0. Duyuru: üretim dağıtımı ve gerçek iPad/hesap denemesi. Geliştirme önizlemesi: http://127.0.0.1:5179/?demo&lang=tr&duyuruOnizle=1 (üretimde etkin değil).
 0. K-1: faz-6 önizlemesinde Deniz'in fare/touchpad ve kalem denemesi; main push edilmez.
 0. EK-3b: gerçek iPad/Drive ile ikinci özete ekleme ve özetsiz konuda Ekle denemesi; push/yayın yapılmadı.

@@ -102,7 +102,7 @@ async function sayfaAc(browser, { w = 1180, h = 820, bayrak = false, lang = 'tr'
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('defter-dil-donus')) sessionStorage.setItem('defter-dil-donus', JSON.stringify({ kaynak: 'demo', kitapId: 'programlamaya-giris' }));
   });
-  const adres = `${ORIGIN}/?demo${kilit ? '&ikiKitap=1' : ''}${olcum ? '&olcum=1' : ''}&lang=${lang}`;
+  const adres = `${ORIGIN}/?demo${kilit ? '&ikiKitap=1' : '&ikiKitap=0'}${olcum ? '&olcum=1' : ''}&lang=${lang}`;
   await page.goto(adres, { waitUntil: 'load' });
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#loading')).display === 'none', null, { timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
@@ -465,7 +465,7 @@ async function main() {
           void q.ekle(satir('once-' + i));
         }, i);
         await page.goto(`${ORIGIN}/favicon.svg`, { waitUntil: 'load' }).catch(() => page.goto(`${ORIGIN}/manifest.webmanifest`, { waitUntil: 'load' }));
-        await page.goto(`${ORIGIN}/?demo&lang=tr`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`${ORIGIN}/?demo&ikiKitap=0&lang=tr`, { waitUntil: 'domcontentloaded' });
       }
       const sayim = await page.evaluate(async () => {
         const { IdbOkumaKuyrugu } = await import('/src/drive/okumaKuyrugu.ts');

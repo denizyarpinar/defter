@@ -21,7 +21,7 @@ import type { MiniKitaplikCore, SelectionSource } from '../ui/miniKitaplik';
 export type { SayfaIsiBaglami } from './OkuyucuTaraf';
 
 const servis = new OkuyucuServis();
-// Without ?ikiKitap=1 exactly as before. With it, A's size is its own box while B is open (ikiKitap.ts).
+// With ?ikiKitap=0 exactly as before (one book). Otherwise (the default) A's size is its own box while B is open (ikiKitap.ts).
 const kilit = ikiKitapKilidi();
 const a = new OkuyucuTaraf(document, { ad: 'a', sonek: '', kalemTercihAnahtari: 'defter.kalem', boyut: kilit ? aBoyutu : viewSize, yanYana: kilit ? ikiKitapAcik : () => false, boyuttaYakiniKoru: kilit }, servis);
 const yonetici = new OkuyucuYonetici({ a }, servis);
@@ -39,7 +39,7 @@ let icBaglamSon: IcBaglam | undefined;                 // main.ts's last context
 // D2-2 P6 (9e) → D2-2b: the beforeunload flush of the pen's device record is the service's (okuyucuServis.ts
 // dinleyicileriBagla, with pagehide / visibilitychange), for one book too; nothing is bound here.
 
-// Two books, D1-1: only with ?ikiKitap=1. Without it nothing below runs (no element, class or listener).
+// Two books, D1-1: on by default. With ?ikiKitap=0 nothing below runs (no element, class or listener).
 let panel: MiniKitaplikCore | null = null;
 type SelectedBook = { book: Book; folder: string; context?: ReaderContext };
 let bindPanel: ((scene: Pick<RoomScene, 'kitaplikGoruntusu' | 'kitaplikDegisti'>, bookTitle: (id: string) => string, findBook: (id: string) => SelectedBook | null) => Promise<void>) | undefined;
@@ -50,7 +50,7 @@ export function ikiKitapSahneBagla(scene: Pick<RoomScene, 'kitaplikGoruntusu' | 
 export function ikiKitapPaneliKapat(): void { if (kilit) panel?.close(); }
 
 // D2-0 binding point (b): a library-search result on the second side ('sag') or instead of A ('sol').
-// The body is ikinciTaraftaAc.ts (D2-1 P3). Without ?ikiKitap=1: false at once (nothing is built).
+// The body is ikinciTaraftaAc.ts (D2-1 P3). With ?ikiKitap=0: false at once (nothing is built).
 let ikinciBaglam: IkinciTarafBaglami | null = null;
 export function ikinciTaraftaAc(hedef: IkinciTarafHedefi): Promise<boolean> {
   return kilit && ikinciBaglam ? ikinciTarafaDevret(ikinciBaglam, hedef) : Promise.resolve(false);

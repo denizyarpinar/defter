@@ -7,7 +7,8 @@ import type { ZoomController } from './zoomKontrol';
 
 // Two books side by side, slice 1 (D1-1): the lock, the layout and reader B's shell.
 // Kept out of the reader's facade (Okuyucu.ts) so it can be tested without a browser.
-// Without ?ikiKitap=1 nothing here touches the DOM: no element, class or listener (the facade checks the lock).
+// On by default (Klasik room, Deniz 21 Dec); ?ikiKitap=0 turns it off: then nothing here touches the DOM, no element,
+// class or listener (the facade checks the lock).
 
 export type IkiKitapDuzeni = 'yan' | 'ust';   // left / right, top / bottom
 export interface Olcu { w: number; h: number }
@@ -66,7 +67,9 @@ let oran = ORAN_ESIT;
 export const ikiKitapOrani = (): number => oran;
 export function ikiKitapOraniAyarla(x: number, panelWidth?: number): number { oran = oranSikistir(x, panelWidth); return oran; }
 
-export const kilitOku = (search: string): boolean => new URLSearchParams(search).get('ikiKitap') === '1';
+// Open unless ?ikiKitap=0 (the off switch); ?ikiKitap=1, an empty or any other value: open (old links keep working).
+// Tema odaları main'e gelince bu kilit o odalarda kapalı başlamalı (düğmeler o odaların stiline göre kontrol edilmedi; Deniz 21 Ara)
+export const kilitOku = (search: string): boolean => new URLSearchParams(search).get('ikiKitap') !== '0';
 
 // The address is read once (like the other ?… switches); a later history change doesn't flip it.
 let kilit: boolean | undefined;

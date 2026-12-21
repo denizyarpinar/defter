@@ -991,7 +991,7 @@ export const tr = {
   'duyuru.kapat': "Duyuruyu kapat",
   'duyuru.gosterme': "Bir daha gösterme",
   'duyuru.don': "Çalışmaya dön",
-  // D1-1: two books side by side (only with ?ikiKitap=1)
+  // D1-1: two books side by side (on by default; off with ?ikiKitap=0)
   'iki.taraflariDegistir': 'Tarafları değiştir',
   'iki.bKapat': 'İkinci kitabı kapat',
   'iki.kapat': 'Kapat',
@@ -1008,7 +1008,7 @@ export const tr = {
   'iki.yeniSayi': 'Yeni gelenler ({n})',
   'iki.yeniBos': 'Yeni gelen kitap yok.',
   'iki.cekimHata': 'Kitaplık resmi çizilemedi. Paneli kapatıp yeniden açın.',
-  // D2-0: two books, slice 2 (only with ?ikiKitap=1). Written in one go so the parts never touch src/dil/*.
+  // D2-0: two books, slice 2 (on by default; off with ?ikiKitap=0). Written in one go so the parts never touch src/dil/*.
   // D2-1 P3: library search, a result beside the open book (top / bottom layout: Altta / Üstte)
   'iki.ara.sagdaAc': 'Sağda aç',
   'iki.ara.soldaAc': 'Solda aç',

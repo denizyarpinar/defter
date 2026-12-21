@@ -10,7 +10,7 @@
 //   D9  820×1180, touch, book mode: drag 30 / 70 / 50 (inner sizes kept while dragging)
 //   D10 820×1180 double tap → 50 %   D11 ⇄ at 30 %: A keeps its size on the other side, no resize
 //   D12 the mini library panel follows the ratio   D13 reduced motion: no transition / animation on the line
-//   D14 without ?ikiKitap=1: no line, no --ik-oran (also with a stored ratio), A full width
+//   D14 with ?ikiKitap=0 (the off switch; two books are on by default): no line, no --ik-oran (also with a stored ratio), A full width
 // Usage: node scripts/orta-cizgi-kontrol.mjs [output folder]   (port 5222; exit 0 = all passed)
 // Self-contained on purpose: the A0 helpers accept only ports 5210 / 5211.
 import { spawn } from 'node:child_process';
@@ -88,7 +88,7 @@ async function sayfaAc(browser, { w, h, motion = 'no-preference', touch = false,
     if (oran !== undefined && !sessionStorage.getItem('oranKonuldu')) { localStorage.setItem('defter.ikiKitap.oran', oran); sessionStorage.setItem('oranKonuldu', '1'); }
   }, oncedenOran);
   const yukle = async () => {
-    await page.goto(`${ORIGIN}/?demo${kilit ? '&ikiKitap=1' : ''}&lang=tr`, { waitUntil: 'load' });
+    await page.goto(`${ORIGIN}/?demo${kilit ? '&ikiKitap=1' : '&ikiKitap=0'}&lang=tr`, { waitUntil: 'load' });
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#loading')).display === 'none', null, { timeout: 60000 });
     await page.evaluate(() => document.fonts.ready);
     await page.locator('#reader:not([hidden])').waitFor();
@@ -441,8 +441,8 @@ async function main() {
       }
     });
 
-    // ---- without the lock: D14 ----
-    await durum('D14 kilitsiz adres: çizgi yok, --ik-oran yok (kayıtlı oran olsa da)', async (k, sorun) => {
+    // ---- the lock off (?ikiKitap=0): D14 ----
+    await durum('D14 kilitsiz adres (?ikiKitap=0): çizgi yok, --ik-oran yok (kayıtlı oran olsa da)', async (k, sorun) => {
       const t = await sayfaAc(browser, { w: 1180, h: 820, kilit: false, oncedenOran: '0.3' });
       const { page } = t;
       if (!await page.locator('#spread [data-t]').count()) { await page.locator('#next').click(); await page.waitForTimeout(500); }

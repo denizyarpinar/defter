@@ -11,7 +11,7 @@ import { t } from '../dil';
 
 // Two books, slice 2: a library-search result opened beside the open book (KARAR 10; D2-0 binding point (b),
 // body: D2-1 P3). Okuyucu.ts exports `ikinciTaraftaAc(hedef)`; it hands over to the function below with its own
-// objects (the context). Without ?ikiKitap=1 Okuyucu.ts answers false itself and never comes here.
+// objects (the context). With ?ikiKitap=0 Okuyucu.ts answers false itself and never comes here.
 // The search panel's row (P3, main.ts / ui/aramaPaneli.ts): two buttons `.ap-yan` (styles.css, D2-0), texts
 // iki.ara.sagdaAc / soldaAc (top / bottom layout: alttaAc / ustteAc) and their *Ipucu titles.
 

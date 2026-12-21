@@ -9,7 +9,7 @@ export type { ReaderContext } from './IcindekilerKitabi';
 
 // A is created during module evaluation, like the previous module-level state.
 // Listeners bind at the original initReader call in main.ts. A is never disposed.
-// D1-1: without ?ikiKitap=1 viewSize as before; with it #reader's own box while B is open (ikiKitap.ts).
+// D1-1: with ?ikiKitap=0 viewSize as before; otherwise (the default) #reader's own box while B is open (ikiKitap.ts).
 const reader = new IcindekilerKitabi(document, { sonek: '', boyut: ikiKitapKilidi() ? aBoyutu : viewSize });
 
 export function initReader(close: () => void, chapter: (unit: number, topic: number, resume?: Resume) => void, edit: () => void): void {

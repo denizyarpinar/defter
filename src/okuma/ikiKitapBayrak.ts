@@ -7,7 +7,7 @@ import type { TarafKapali } from './okuyucuYonetici';
 // Since the D2-2 merge nothing is off in B: pen, search, zoom and the Drive-writing buttons work as in A.
 // Turning a feature off again = `true` here (B hides that button / key, as slice 1's `kisitli: true` did).
 // The single-book reader never reads it: A has no `kapali`, Okuyucu.ts uses `driveYaz` only behind the lock
-// (?ikiKitap=1), and the two-sided pen paths need an open B (OkuyucuTaraf `ikiKalem`).
+// (on by default, off with ?ikiKitap=0), and the two-sided pen paths need an open B (OkuyucuTaraf `ikiKalem`).
 
 export const B_KAPALI: Readonly<TarafKapali> = Object.freeze({
   kalem: false,

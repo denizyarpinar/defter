@@ -757,13 +757,13 @@ body.auth-log-login :is(#olcum, #olcumKalem, #olcumSon) { display: none }
 :is(#okuyucu, #okuyucuB).o-materyalsiz :is(#oPenBtn, #oPenBtnB), :is(#okuyucu, #okuyucuB).o-materyalsiz :is(#oAraBtn, #oAraBtnB), :is(#okuyucu, #okuyucuB).o-materyalsiz :is(#oMode, #oModeB) { display: none }
 .o-penbtn.bekleyen::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #e0a040; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .35) }
 /* D1-1, two books side by side (only with ?ikiKitap=1): "Yanına kitap aç" left of the pen, like it (mockup iki-kitap.css);
-   up to 1024 px only the icon. 40 px to look at, 44 px to tap (as .o-tst::after) */
-.o-yanina { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; min-height: 42px }
+   up to 1024 px only the icon. 40 px as the bar's other buttons (.o-penbtn), 44 px to tap (::after) - taller would stretch the bar */
+.o-yanina { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; min-height: 40px }
 .o-yanina[hidden] { display: none }
 .o-yanina svg { width: 18px; height: 18px; flex: none }
 .o-yanina::after { content: ''; position: absolute; inset: -2px }
 @container okuyucu (max-width: 1024px) {
-  .o-yanina { min-width: 42px; padding: 0 10px }
+  .o-yanina { min-width: 40px; padding: 0 10px }
   .o-yanina span { display: none }
 }
 /* B open: the halves (left / right, iPad portrait top / bottom); no class, no change (B closed, no lock).

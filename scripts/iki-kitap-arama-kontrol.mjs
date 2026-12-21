@@ -65,7 +65,7 @@ async function fresh(locked = true, lang = 'tr', width = 1180, height = 820) {
     }
     return route.continue();
   });
-  await page.goto(`${ORIGIN}/?demo&lang=${lang}${locked ? '&ikiKitap=1' : ''}`);
+  await page.goto(`${ORIGIN}/?demo&lang=${lang}${locked ? '&ikiKitap=1' : '&ikiKitap=0'}`);
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#loading')).display === 'none', null, { timeout: 60_000 });
   return { page, context };
 }

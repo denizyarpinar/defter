@@ -816,7 +816,7 @@ describe('D2-2 P6 · cephe (Okuyucu.ts): B\'nin Drive bağlamı kapali.driveYaz 
     expect(b.eklenen).toEqual(['eklendi']);
   });
 
-  it('?ikiKitap=1 yok: B hiç kurulmaz, kancalar yalnız A\'ya (bugünkü yol)', async () => {
+  it('?ikiKitap=0 (kapalı): B hiç kurulmaz, kancalar yalnız A\'ya (bugünkü yol)', async () => {
     const { m, a, kabuk } = await cepheYukle({ kilit: false, driveYaz: false });
     expect(kabuk).toBeNull();
     m.setSayfaIsi(null); m.okuyucuOturumKapandi(); m.okuyucuOturumDoldu();
@@ -893,7 +893,7 @@ describe('D2-2 P6 · cephe (Okuyucu.ts): B\'nin Drive bağlamı kapali.driveYaz 
   // visibilitychange), for one book too; the façade binds none any more (no second listener, flag or not).
   // The write itself is tested in okuyucuServis.test.ts ("beforeunload writes the pending pen record").
   it.each([
-    ['tek kitap (kilitsiz)', { kilit: false, driveYaz: false }],
+    ['tek kitap (?ikiKitap=0)', { kilit: false, driveYaz: false }],
     ['iki kitap, bayrak kapalı', { driveYaz: true }],
     ['iki kitap, bayrak açık', { driveYaz: false }],
   ] as const)('9e (D2-2b): cephe beforeunload dinleyicisi bağlamaz; kalem boşaltması servisin · %s', async (_ad, o) => {

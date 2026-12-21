@@ -3,8 +3,8 @@ import { ORAN_ADIM, ORAN_ESIT, cizgiDegeri, ikiKitapOrani, ikiKitapOraniAyarla, 
 import type { BoyutDinle } from './okuyucuYonetici';
 
 // Two books, slice 2: the line between the two books (D2-0 binding point (a); body: D2-1 P2, KARAR 5 and 11).
-// Okuyucu.ts calls ortaCizgiKur(kabuk, yonetici) once, in ikiKitapKur (locked address only), right after the shell
-// is bound. Without ?ikiKitap=1 it is never called: no element, class, style or listener.
+// Okuyucu.ts calls ortaCizgiKur(kabuk, yonetici) once, in ikiKitapKur (not with ?ikiKitap=0), right after the shell
+// is bound. With ?ikiKitap=0 it is never called: no element, class, style or listener.
 // - One element on #app (.ik-cizgi, role="separator", tabindex 0), shown only while B is: B shown / hidden and the
 //   window reach it through boyutDinle (the shell calls yonetici.yerlesimDegisti → resize → the subscribers).
 // - The ratio is A's share (ikiKitap.ts), --ik-oran on #app; styles.css places both halves, the line and the

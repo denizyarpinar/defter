@@ -78,8 +78,14 @@ describe('the split ratio', () => {
   });
 });
 
+// On by default (Klasik room, Deniz 21 Dec): only ?ikiKitap=0 turns it off.
 describe('the lock', () => {
-  it.each([['?ikiKitap=1', true], ['?demo&ikiKitap=1&lang=en', true], ['', false], ['?ikiKitap=0', false], ['?demo', false], ['?ikiKitap', false]] as const)(
+  it.each([
+    ['', true], ['?demo', true], ['?demo&lang=tr', true],
+    ['?ikiKitap=1', true], ['?demo&ikiKitap=1&lang=en', true],
+    ['?ikiKitap', true], ['?ikiKitap=', true], ['?ikiKitap=abc', true], ['?ikiKitap=00', true], ['?ikikitap=0', true],
+    ['?ikiKitap=0', false], ['?demo&ikiKitap=0&lang=tr', false], ['?ikiKitap=0&ikiKitap=1', false],
+  ] as const)(
     '%s → %s', (search, beklenen) => { expect(kilitOku(search)).toBe(beklenen); });
 });
 
