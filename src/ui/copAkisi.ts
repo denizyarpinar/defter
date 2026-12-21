@@ -55,7 +55,8 @@ export interface DosyaCopIstegi {
   konuKlasorId: string;                  // its Drive folder (the photo records name it)
   hedef: DosyaCopHedefi;
   kalemYukleniyor: (fileId: string) => boolean;   // waiting / going in the pen uploader
-  bitti: (giden: readonly string[]) => void;       // in the trash: the reader moves on
+  kilitle?: (fileId: string) => () => void;
+  bitti: (giden: readonly string[]) => void | Promise<void>; // in the trash: both readers move on
   geriGeldi: (gelen: readonly string[]) => void;   // "Geri al" done: the reader shows it again
 }
 
@@ -193,10 +194,18 @@ export function copAkisiKur(g: CopAkisiGirdisi) {
     const is = yeniDosyaCopIsi(b.id, d.konu, h.materyal, [{ id: h.dosya.id, ad: h.dosya.name }]);
     const ad = () => is.dosyalar.length > 1 ? dilT('cop.veCozumu', { ad: h.dosya.name }) : h.dosya.name;
     const ids = () => is.dosyalar.map(x => x.id);
+    const bildirilen = new Set<string>();
+    const copuBildir = async () => {
+      const giden = is.dosyalar.filter((f, i) => is.copte[i] && !bildirilen.has(f.id)).map(f => f.id);
+      if (!giden.length) return;
+      for (const id of giden) bildirilen.add(id);
+      await d.bitti(giden);
+    };
     const geriAl = async () => {
       if (!is.geriAl) dosyaGeriAlIsi(is);
       await dosyaCopYaz(g.dosyaApi, is, s());
       if (is.bellek) { kitabaKurdeleGeriKoy(b, d.konu, h.materyal, is.bellek); is.bellek = null; }
+      bildirilen.clear();
       d.geriGeldi(ids());
     };
     iz(`aç dosya: ${h.dosya.name}`);   // dil-kontrol: yoksay
@@ -221,7 +230,16 @@ export function copAkisiKur(g: CopAkisiGirdisi) {
           is.copte.push(false);
           is.geriGelen.push(false);
         }
-        await dosyaCopYaz(g.dosyaApi, is, s());
+        const birak: (() => void)[] = [];
+        try {
+          // a lock that throws (a file already in the trash) must not leave the ones taken before it held
+          for (const id of ids().filter((_, i) => !is.copte[i])) { const f = d.kilitle?.(id); if (f) birak.push(f); }
+          await dosyaCopYaz(g.dosyaApi, is, s());
+        } finally {
+          // A second file can fail after the first was trashed. That first file
+          // must stop accepting drawing even while the dialog offers retry/undo.
+          try { await copuBildir(); } finally { for (const f of birak) f(); }
+        }
       },
       vazgec: geriAl,
       girisYap: g.girisYap,
@@ -229,7 +247,6 @@ export function copAkisiKur(g: CopAkisiGirdisi) {
         iz('çöpe atıldı dosya');   // dil-kontrol: yoksay
         // the ribbons in memory follow kitap.json (the reading state never writes them back)
         is.bellek = kitaptanKurdeleCikar(b, d.konu, h.materyal, is.dosyalar.map(x => x.ad));
-        d.bitti(ids());
         geriAlToast('dosya', ad(), geriAl);
       }
     });

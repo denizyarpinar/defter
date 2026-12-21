@@ -27,7 +27,7 @@ import net from 'node:net';
 import { chromium } from 'playwright-core';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 5226;
+const PORT = Number(process.env.D2_PORT ?? 5226);
 const ORIGIN = `http://localhost:${PORT}`;
 const OUT = resolve(process.argv[2] ?? 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/5-dilim2/D2-2/P6-dbag/drive-kontrol');
 const FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-accelerated-2d-canvas', '--disable-gpu-rasterization', '--disable-gpu-compositing', '--disable-lcd-text'];

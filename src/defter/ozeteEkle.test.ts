@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, type PDFPage } from 'pdf-lib';
 import { DriveError, FOLDER_MIME } from '../drive/drive';
 import type { DriveLocation } from '../drive/driveLibrary';
@@ -144,6 +144,30 @@ const HIZLI: SayfaEklemeSecenek = { bekleMs: 0 };
 beforeEach(() => { yedekBelleginiSifirla(); yerBelleginiSifirla(); });
 
 describe('ozeteSayfaEkle', () => {
+  it('holds the file lock from enqueue until async reader notification finishes; next PDF writer waits too', async () => {
+    const d = fakeDrive(baslangic);
+    const events: string[] = [];
+    d.ortam.kilitle = () => { events.push('locked'); return () => { events.push('released'); }; };
+    let finish!: () => void;
+    d.ortam.degisti = async () => { events.push('refresh'); await new Promise<void>(r => { finish = r; }); events.push('refreshed'); };
+    const write = ozeteSayfaEkle('P', [dik], d.ortam, HIZLI);
+    await vi.waitFor(() => expect(events).toEqual(['locked', 'refresh']));
+    const next = d.ortam.sirada('P', async () => { events.push('next writer'); });
+    expect(events).not.toContain('released'); expect(events).not.toContain('next writer');
+    finish(); await write; await next;
+    expect(events.indexOf('next writer')).toBeGreaterThan(events.indexOf('refreshed'));
+    expect(events).toContain('released');
+  });
+
+  it('releases the file lock when a PDF write fails before changing the version', async () => {
+    const d = fakeDrive(baslangic), release = vi.fn();
+    d.ortam.kilitle = () => release;
+    d.ortam.sirada = async () => { throw new Error('test write failure'); };
+    await expect(ozeteSayfaEkle('P', [dik], d.ortam, HIZLI)).rejects.toThrow('test write failure');
+    expect(release).toHaveBeenCalledOnce(); expect(d.degisenler).toHaveLength(0);
+    expect(d.file.n).toBe(1);
+  });
+
   it('pages +N at the end; old pages, Defter strokes and the other note stay the same', async () => {
     const d = fakeDrive(baslangic);
     const s = await ozeteSayfaEkle('P', [dik, yatay], d.ortam, { ...HIZLI, islemId: 'is-1' });

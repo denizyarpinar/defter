@@ -11,7 +11,9 @@ import sharp from 'sharp';
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_OUT = process.env.A0_LOG_OUT ?? 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/3-bolme/A0';
 const PORT = Number(process.env.A0_PORT ?? 5210);
-if (![5210, 5211].includes(PORT)) throw new Error('A0 yalnız 5210 veya 5211 kullanabilir.');
+// The two-reader check imports these helpers; allow its explicit port override.
+// Direct A0 characterization keeps its original port guard.
+if (![5210, 5211].includes(PORT) && !(process.argv[1]?.endsWith('iki-kitap-kontrol.mjs') && PORT === Number(process.env.D2_PORT))) throw new Error('A0 yalnız 5210 veya 5211 kullanabilir.');
 export const ORIGIN = `http://localhost:${PORT}`;
 // Kapı 1's four flags plus software compositing/grayscale text: opacity text otherwise
 // varied by one channel level on 31 edge pixels although layout and glyphs were identical.

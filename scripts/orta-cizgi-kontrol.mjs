@@ -21,7 +21,7 @@ import net from 'node:net';
 import { chromium } from 'playwright-core';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 5222;
+const PORT = Number(process.env.D2_PORT ?? 5222);
 // Read the production constant, keeping the browser expectations tied to it.
 const PANEL_MIN_PX = Number(readFileSync(join(ROOT, 'src/okuma/ikiKitap.ts'), 'utf8').match(/PANEL_MIN_PX = (\d+)/)[1]);
 const MIN = Math.max(.3, Math.ceil(PANEL_MIN_PX / 1180 * 1e4) / 1e4), MAX = Math.round((1 - MIN) * 1e4) / 1e4;

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera, Scene, Texture } from 'three';
 // @ts-expect-error Node built-in used by this test; the project has no @types/node dependency.
 import { mkdirSync, writeFileSync } from 'node:fs';
+// @ts-expect-error Node built-in, like node:fs above (no @types/node dependency).
+import { env } from 'node:process';
 import { parseBook, parseLibrary } from '../model/parse';
 import { newArrivals } from '../model/library';
 import { Library3D } from './library3d';
@@ -130,7 +132,7 @@ describe('44 CSS px zoom and 4 MP ceiling', () => {
       expect(zoom.mp).toBeLessThanOrEqual(4); expect(zoom.sinirli).toBe(false);
       table.push({ rafSayisi: n, panel: size, kitapSayisi: count, enInceOnce: before, enInceSonra: after, ...zoom });
       if (table.length === 15) {
-        const out = 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/4-dilim1/D1-2';
+        const out = env.D2_TEST_OUT ?? 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/4-dilim1/D1-2';
         mkdirSync(out, { recursive: true }); writeFileSync(`${out}/yaklasma-tablosu.json`, JSON.stringify(table, null, 2));
       }
     });

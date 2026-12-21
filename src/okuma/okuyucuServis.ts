@@ -6,7 +6,9 @@ import type { BekleyenFoto, YeniKayitGirdisi } from '../defter/bekleyenFotoKayit
 import { IdbPendingStore } from '../kalem/bekleyenDepo';
 import type { PendingRecord } from '../kalem/bekleyenFark';
 import { PendingSaver } from '../kalem/bekleyenKayit';
-import { PenModel } from '../kalem/cizimModeli';
+import { fileIdOf, PenModel, versionOf } from '../kalem/cizimModeli';
+import { anahtarGuncel, type DosyaDegisikligi } from './dosyaDegisti';
+import { cizimKilidi } from './cizimKilidi';
 import { DriveUploader, type UploadDeps, type UploaderHooks, type UploadStatus } from '../kalem/pdfKayit';
 import { FotoEkleyici, type FotoEkleyiciBaglam } from '../defter/fotoEkleme';
 import type { BosSayfaBilgisi } from '../defter/bosSayfa';
@@ -58,7 +60,7 @@ export interface OkuyucuServisKancalari {
 // Events for the sides (step A4 subscribes; in A2 nobody does, so emitting does nothing)
 export interface OkuyucuOlaylari {
   dosyaSurumu: { id: string; eski: string; yeni: string };   // an upload moved a file to a new version
-  sayfalarDegisti: { id: string; surum?: string; taraf?: 'a' | 'b' }; // pages were added at the end of a file
+  dosyaDegisti: DosyaDegisikligi;
   kalemDegisti: { id: string; taraf?: 'a' | 'b' };                // a file's strokes changed
   kayitDurumu: UploadStatus;                                  // the uploader's status
   // D2-0 (slice 2): one step of a kitap.json / kitaplik.json write through drive/yazimSirasi.ts (file, waiting in
@@ -66,14 +68,22 @@ export interface OkuyucuOlaylari {
   // Today nobody tells it, so nothing is emitted.
   yazimDurumu: YazimDurumu;
 }
-type Dinleyici<K extends keyof OkuyucuOlaylari> = (v: OkuyucuOlaylari[K]) => void;
+type Dinleyici<K extends keyof OkuyucuOlaylari> = (v: OkuyucuOlaylari[K]) => void | Promise<void>;
+
+// D2 senkron: the longest a PDF writer waits for the other reader to show the new version (then it lets go)
+export const DOSYA_DEGISTI_BEKLEME_MS = 15000;
 
 export class OkuyucuServis {
   // Task 3.7: all page canvases together stay under the device's limit (canvasButcesi.ts)
   readonly budget = new CanvasBudget(deviceLimits(navigator.maxTouchPoints || 0), setCanvasStats);
 
   // Task 4.6: the pen model lives while the reader is open (also across tabs / topics)
-  readonly penModel = new PenModel();
+  // D2 senkron (two books, the same file): the pen model refuses a key whose file is being written (4a, a lock
+  // for every side), that this session replaced with a version whose pages moved (4b, eskiAnahtarlar) or that
+  // went to the trash. A version opened from Drive is never refused for being "not the latest" (KALDI-1).
+  readonly coptekiDosyalar = new Set<string>();
+  readonly eskiAnahtarlar = new Set<string>();   // `id@modifiedTime` replaced by this session's own page change
+  readonly penModel = new PenModel(undefined, key => cizimKilidi.dosyaSerbest(fileIdOf(key)) && anahtarGuncel(key, this.eskiAnahtarlar, this.coptekiDosyalar));
 
   // Task 4.8a: strokes not saved to Drive stay on the device (one net difference per file) and come back
   // when the file loads again (also in reading mode, also in the sample library).
@@ -104,6 +114,28 @@ export class OkuyucuServis {
 
   // Task 5.8g: the newest version of each file this session wrote or created (its bytes are in the PDF cache)
   readonly latestVersion = new Map<string, string>();
+
+  // D2 senkron 4b: this session wrote version `yeni` of file `id` and its pages moved (a page job, pages at the
+  // end): every version of it known now (the latest written one, `bilinen`: the readers' pages, the pen
+  // model's keys) is retired, without an await, so no old view can write into it any more. Only `yeni` is current.
+  surumIlerledi(id: string, yeni: string, bilinen: Iterable<string | null | undefined> = []): void {
+    for (const v of [this.latestVersion.get(id), ...bilinen, ...this.penModel.fileKeys(id).map(versionOf)]) {
+      if (v && v !== yeni) this.eskiAnahtarlar.add(`${id}@${v}`);
+    }
+    this.latestVersion.set(id, yeni);
+  }
+
+  // D2 senkron: the readers follow a file change (dosyaDegisti); the PDF writer waits for them, holding the
+  // file's lock (4a), at most DOSYA_DEGISTI_BEKLEME_MS. A reader whose preparation never comes back (pdf.js
+  // sizes hanging) stays on its old view; its keys are retired (4b), so it cannot write onto wrong pages.
+  // A reader's error is told here: the writer and the other reader go on.
+  async dosyaDegistiYay(v: DosyaDegisikligi): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sure = new Promise<boolean>(r => { timer = setTimeout(() => r(false), DOSYA_DEGISTI_BEKLEME_MS); });
+    const yayin = this.yay('dosyaDegisti', v).then(() => true, e => { console.warn('Okuyucu dosya değişikliğini izleyemedi.', e); return true; });
+    try { return await Promise.race([yayin, sure]); }
+    finally { clearTimeout(timer); }
+  }
 
   // Task 6.S-4: page jobs
   sayfaIsiBaglami: SayfaIsiBaglami | null = null;   // main.ts (setSayfaIsi)
@@ -304,9 +336,9 @@ export class OkuyucuServis {
     return () => { set.delete(f as Dinleyici<keyof OkuyucuOlaylari>); };
   }
 
-  yay<K extends keyof OkuyucuOlaylari>(ad: K, v: OkuyucuOlaylari[K]): void {
+  yay<K extends keyof OkuyucuOlaylari>(ad: K, v: OkuyucuOlaylari[K]): Promise<void> {
     const set = this.olaylar.get(ad);
-    if (set) for (const f of [...set]) (f as Dinleyici<K>)(v);
+    return Promise.all(set ? [...set].map(f => (f as Dinleyici<K>)(v)) : []).then(() => {});
   }
 }
 

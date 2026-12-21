@@ -17,6 +17,7 @@ import { ilkKarar, koseleriBuyut } from '../src/defter/kirp/kirpKarar';
 import { B_KENAR, KOSE_B_AYAR, koseBAsamalar, type KoseBAyar } from '../src/defter/kirp/koseB';
 
 const KOSE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'defter-test-dosyalari', 'kose');
+const CIKTI = process.env.KOSE_CIKTI ?? KOSE; // sandboxed runs keep the source photos read-only
 const IOU_IYI = 0.95, HATA_IYI = 2;   // a result is "bad" below this IoU or above this corner error (% long edge)
 const YANLIS_KIRP = 0.9;              // a "kirp" decision with IoU below this is a wrong crop
 // Held out while tuning (6.2d-2): not measured, not drawn unless KOSE_KONTROL=1.
@@ -86,7 +87,7 @@ async function taniResmi(dosya: string, a: ReturnType<typeof koseBAsamalar>, w: 
   const sag = await sharp(maske, { raw: { width: w, height: h, channels: 3 } }).composite([{ input: Buffer.from(svg) }]).png().toBuffer();
   await sharp({ create: { width: 2 * w + 10, height: h, channels: 3, background: '#333' } })
     .composite([{ input: sol, left: 0, top: 0 }, { input: sag, left: w + 10, top: 0 }])
-    .png().toFile(join(KOSE, 'tani', dosya.replace(/\.jpg$/, '.png')));
+    .png().toFile(join(CIKTI, 'tani', dosya.replace(/\.jpg$/, '.png')));
 }
 
 // median of a few runs, ms
@@ -114,7 +115,7 @@ describe.skipIf(!existsSync(join(KOSE, 'dogru.json')))('koseB ölçümü (gerçe
     const dogruTum = JSON.parse(readFileSync(join(KOSE, 'dogru.json'), 'utf8')) as Dogru;
     const bugunYol = join(KOSE, 'sonuc-koseB-bugun.json');
     const bugun = new Map<string, Bugun>(existsSync(bugunYol) ? (JSON.parse(readFileSync(bugunYol, 'utf8')) as Bugun[]).map(r => [r.dosya, r]) : []);
-    mkdirSync(join(KOSE, 'tani'), { recursive: true });
+    mkdirSync(join(CIKTI, 'tani'), { recursive: true });
     const satirlar: Satir[] = [];
     let sureEski = 0, sureYeni = 0;
     for (const [dosya, d] of Object.entries(dogruTum)) {
@@ -159,7 +160,7 @@ describe.skipIf(!existsSync(join(KOSE, 'dogru.json')))('koseB ölçümü (gerçe
         bugunIou: b?.iou ?? null, bugunHata: b?.hataYuzde ?? null, bugunKarar: b?.karar ?? null
       });
     }
-    writeFileSync(join(KOSE, 'sonuc-koseB.json'), JSON.stringify(satirlar, null, 2) + '\n');
+    writeFileSync(join(CIKTI, 'sonuc-koseB.json'), JSON.stringify(satirlar, null, 2) + '\n');
 
     console.log(`ayar: ${JSON.stringify(ayar)} · kontrol seti ${kontrolAcik ? 'AÇIK' : 'gizli'}`);
     console.table(satirlar.map(r => ({

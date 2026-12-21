@@ -12,7 +12,8 @@ const BASE = 'C:/Users/yarpi/Projeler/ajan-ofisi/ceo/cikti/iki-kitap/5-dilim2/D2
 const OUT = resolve(process.argv[2] ?? join(BASE, 'P3-arama/duman'));
 const LOCK = process.env.D2_LOCK ?? join(BASE, 'tarayici-kilidi');
 const RENDER = 'C:/Users/yarpi/Projeler/ajan-ofisi/pano/veri/render-kilidi.txt';
-const ORIGIN = 'http://localhost:5223';
+const PORT = Number(process.env.D2_PORT ?? 5223);
+const ORIGIN = `http://localhost:${PORT}`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 const records = [], errors = [];
@@ -33,7 +34,7 @@ async function queue() {
       if (!existsSync(RENDER)) {
         const ports = spawnSync('netstat', ['-ano'], { encoding: 'utf8', windowsHide: true }).stdout;
         writeFileSync(join(OUT, 'port-kontrol.txt'), ports.split('\n').filter(l => /:(5210|5211|5223)\s/.test(l)).join('\n') || '5210/5211/5223 kaydı yok\n');
-        for (const port of [5210, 5211, 5223]) assert(await free(port), `${port} occupied`);
+        for (const port of process.env.D2_PORT ? [PORT] : [5210, 5211, 5223]) assert(await free(port), `${port} occupied`);
         return;
       }
       rmSync(LOCK, { recursive: true }); owned = false;
@@ -119,7 +120,7 @@ async function synthetic(page, taraf = 'sag') {
 
 try {
   await queue();
-  server = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', '5223', '--strictPort'],
+  server = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
     { cwd: ROOT, windowsHide: true, stdio: 'ignore' });
   for (let i = 0; ; i++) {
     try { if ((await fetch(ORIGIN)).ok) break; } catch { /* starting */ }

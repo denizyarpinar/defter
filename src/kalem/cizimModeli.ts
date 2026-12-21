@@ -68,7 +68,8 @@ export class PenModel {
   private lastRev = 0;
   private erasing: Removed[] | null = null;
 
-  constructor(private read: (bytes: Uint8Array) => Promise<PageStrokes> = readStrokesForPen) {}
+  constructor(private read: (bytes: Uint8Array) => Promise<PageStrokes> = readStrokesForPen,
+    private writable: (key: string) => boolean = () => true) {}
 
   state(key: string): FileState | undefined {
     return this.files.get(key)?.state;
@@ -126,16 +127,19 @@ export class PenModel {
   }
 
   // page: 0-based page index in the PDF
-  add(key: string, page: number, s: Stroke): void {
+  add(key: string, page: number, s: Stroke): boolean {
+    if (!this.writable(key)) return false;
     validateStroke(s);
     this.list(key, page).push(s);
     this.record({ rev: 0, gorunum: strokeView(s), key, page, tur: 'ekle', stroke: s });
+    return true;
   }
 
   // Eraser drag (task 4.7): the strokes the eraser (from → to, radius r pt) touches go at once.
   // The whole drag is one operation (eraseEnd), also across pages and files. Returns how many went now.
   // Task 6.4e-4: only the strokes of the view v (the one the page shows); the others stay.
   eraseAt(key: string, page: number, from: Pt, to: Pt, r: number, v: StrokeView = 'orijinal'): number {
+    if (!this.writable(key)) return 0;
     const list = this.list(key, page);
     const e = this.erasing ??= [];
     let n = 0;
@@ -175,7 +179,7 @@ export class PenModel {
     let best: UndoStack<PenOp> | null = null, rev = -1;
     for (const v of VIEWS) {
       const st = this.history[v], op = redo ? st.nextRedo : st.nextUndo;
-      if (op && op.rev > rev && placesOf(op).every(p => viewOf(p) === v)) { best = st; rev = op.rev; }
+      if (op && op.rev > rev && placesOf(op).every(p => viewOf(p) === v && this.writable(p.key))) { best = st; rev = op.rev; }
     }
     return best;
   }
@@ -265,6 +269,11 @@ export class PenModel {
   keyOf(fileId: string): string | null {
     for (const [key, f] of this.files) if (f.state === 'hazir' && fileIdOf(key) === fileId) return key;
     return null;
+  }
+
+  // Every key of this file id in the model, in any state (D2 senkron: the versions a page change retires)
+  fileKeys(fileId: string): string[] {
+    return [...this.files.keys()].filter(key => fileIdOf(key) === fileId);
   }
 
   isDirty(key: string): boolean {

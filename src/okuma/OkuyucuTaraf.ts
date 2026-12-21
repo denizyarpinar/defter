@@ -95,6 +95,7 @@ import { anchorPoint, covers, detailRect, pdfLeft, tapZone, visiblePart, type Re
 import { ZoomController } from './zoomKontrol';
 import { gizliTut, yakinlastirmayiKapat } from './ikiKitap';
 import { cizimKilidi } from './cizimKilidi';
+import { anahtarGuncel, dosyaListesi, type DosyaDegisikligi } from './dosyaDegisti';
 
 // Full-screen reader. PDF mode (task 3.2): pages one under the other.
 // Book mode (task 3.3, kitapModu.ts): two pages side by side, pages turn.
@@ -622,7 +623,7 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
   this.pen = new PenInput([scroller, area], {
     pageAtPoint: (x, y) => {
       for (const [i, m] of this.mounted) {
-        if (!m.box || !m.vp || !m.pdf || this.servis.penModel.state(fileKey(m.pdf)) !== 'hazir' || this.servis.sayfaIsiDosyalari.has(m.pdf.dosyaId!) || ekSaltOkunur(m.pdf.ad)) continue;   // 6.S-4, 6.EK-2
+        if (!m.box || !m.vp || !m.pdf || !this.dosyaCizilebilir(m.pdf) || this.servis.penModel.state(fileKey(m.pdf)) !== 'hazir' || ekSaltOkunur(m.pdf.ad)) continue;
         const r = m.box.getBoundingClientRect();
         if (r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { box: m.box, page: { index: i, viewport: m.vp } };
       }
@@ -630,7 +631,7 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     },
     pageAt: box => {
       for (const [i, m] of this.mounted) {
-        if (m.box === box && m.vp && m.pdf && this.servis.penModel.state(fileKey(m.pdf)) === 'hazir' && !this.servis.sayfaIsiDosyalari.has(m.pdf.dosyaId!) && !ekSaltOkunur(m.pdf.ad)) return { index: i, viewport: m.vp };
+        if (m.box === box && m.vp && m.pdf && this.dosyaCizilebilir(m.pdf) && this.servis.penModel.state(fileKey(m.pdf)) === 'hazir' && !ekSaltOkunur(m.pdf.ad)) return { index: i, viewport: m.vp };
       }
       return null;
     },
@@ -638,15 +639,15 @@ initOkuyucu = (yer: () => DriveLocation | null): void => {
     style: () => strokeStyle(this.toolbar.prefs),
     add: (pg, s) => {
       const p = this.pages[pg.index];
-      if (!p?.pdfSayfa) return;
-      this.servis.penModel.add(fileKey(p), p.pdfSayfa - 1, inView(s, this.sayfaGorunumu(pg.index)));   // task 6.4e-4: the page's view
+      if (!p?.pdfSayfa || !this.dosyaCizilebilir(p)) return;
+      if (!this.servis.penModel.add(fileKey(p), p.pdfSayfa - 1, inView(s, this.sayfaGorunumu(pg.index)))) { this.bayatCizimUyarisi(); return; }
       this.changed(p.dosyaId!);
       this.mounted.get(pg.index)?.layer?.();
       this.renderTools();
     },
     erase: (pg, from, to, r) => {
       const p = this.pages[pg.index];
-      if (!p?.pdfSayfa) return;
+      if (!p?.pdfSayfa || !this.dosyaCizilebilir(p)) return;
       if (this.servis.penModel.eraseAt(fileKey(p), p.pdfSayfa - 1, from, to, r, this.sayfaGorunumu(pg.index))) { this.servis.erasedFiles.add(p.dosyaId!); this.relayer(fileKey(p), p.pdfSayfa - 1); this.otekiyeBildir(p.dosyaId!); }
     },
     eraseEnd: () => {
@@ -1940,8 +1941,15 @@ dosyayiCopeAt = async (): Promise<void> => {
   d.iste({
     kitap: b, konu: t.klasor, konuKlasorId, hedef: h,
     kalemYukleniyor: id => this.servis.uploader.bekliyorMu(id),
-    bitti: giden => { void this.dosyaGitti(t, giden); },
-    geriGeldi: gelen => { void this.dosyaGeldi(t, b, gelen); }
+    kilitle: this.dosyaYazmaKilidi,
+    bitti: async giden => {
+      for (const id of giden) this.servis.coptekiDosyalar.add(id);
+      for (const id of giden) {
+        await this.servis.dosyaDegistiYay({ id, surum: this.servis.latestVersion.get(id) ?? '', tur: 'cop', adet: 0, taraf: this.s.ad });
+      }
+      await this.dosyaGitti(t, giden);
+    },
+    geriGeldi: gelen => { for (const id of gelen) this.servis.coptekiDosyalar.delete(id); void this.dosyaGeldi(t, b, gelen); }
   });
 };
 
@@ -2216,7 +2224,8 @@ sayfaIsiOrtami = (loc: DriveLocation, ctx: SayfaIsiBaglami): SayfaIsiOrtami => {
   return {
     pdf: async is => {
       const s = await ozeteSayfaEkle(is.fileId, await this.isKaynagi(is), {
-        yer: loc, deps: this.servis.uploadDeps, dosyaDrive: this.bosSahte?.dosyaDrive ?? drivePdfOlusturApi, sirada: (id, job) => this.servis.uploader.sirada(id, job), degisti: this.sayfaSurumuGeldi
+        yer: loc, deps: this.servis.uploadDeps, dosyaDrive: this.bosSahte?.dosyaDrive ?? drivePdfOlusturApi, sirada: (id, job) => this.servis.uploader.sirada(id, job),
+        kilitle: this.dosyaYazmaKilidi, degisti: s => this.sayfaSurumuGeldi(s, is)
       }, {
         islemId: is.islemId, kuyrukOncesi: () => this.kalemBosMu(is.fileId), yedekle: this.yedekle(is),
         yukleme: { basladi: () => this.sayfaIsiYuzdesi('%0'), ilerleme: (g, n) => this.sayfaIsiYuzdesi(`%${n ? Math.round(100 * g / n) : 0}`) }
@@ -2269,10 +2278,42 @@ sayfaIsiOrtami = (loc: DriveLocation, ctx: SayfaIsiBaglami): SayfaIsiOrtami => {
 };
 
 // The PDF step worked: the new bytes into the cache; what was made from the old version and isn't on screen goes.
-// The list on screen, the pen model and the pdf.js document move at the end (sayfaIsiSonrasi).
-sayfaSurumuGeldi = async (s: EklenenSayfalar): Promise<void> => {
-  await putPdf(s.fileId, s.modifiedTime, s.bytes);
-  this.servis.latestVersion.set(s.fileId, s.modifiedTime);
+// A page job (is): the list on screen and the pdf.js document move at the end (sayfaIsiSonrasi). Pages added at
+// the end (no is): the old pages keep their numbers, so this reader's pages move to the new key here, with the
+// model, and the pen keeps working until refreshList adds the new pages (D2 senkron düzeltme, KALDI-2).
+sayfaSurumuGeldi = async (s: EklenenSayfalar, is?: SayfaIsi): Promise<void> => {
+  const id = s.fileId, newKey = `${id}@${s.modifiedTime}`;
+  const shown = this.pages.find(p => p.dosyaId === id && p.modifiedTime)?.modifiedTime;
+  const eski = shown ?? this.servis.latestVersion.get(id);
+  const bilinen = () => [eski, ...[this, this.oteki()].flatMap(side => side?.pages.filter(p => p.dosyaId === id).map(p => p.modifiedTime) ?? [])];
+  // 4b: a page job renumbers the pages: every old key retires before any await (no window for an old view).
+  if (is) this.servis.surumIlerledi(id, s.modifiedTime, bilinen());
+  await putPdf(id, s.modifiedTime, s.bytes);
+  // The model belongs to the service: exactly one rebase, before notifying the other reader.
+  if (eski && this.servis.penModel.state(`${id}@${eski}`) === 'yukleniyor') await this.servis.penModel.ensure(`${id}@${eski}`, () => Promise.reject(new Error('—')));
+  // the key this reader draws on (another device's older version may still be in the model too)
+  const oldKey = eski && this.servis.penModel.state(`${id}@${eski}`) === 'hazir' ? `${id}@${eski}` : this.servis.penModel.keyOf(id);
+  const strokes = oldKey && oldKey !== newKey ? await readDefterStrokes(s.bytes) : null;
+  // From here one step without an await: the version, the model and (pages at the end) this reader's pages.
+  if (!is) this.servis.surumIlerledi(id, s.modifiedTime, bilinen());
+  if (oldKey && strokes) {
+    this.servis.penModel.rebase(oldKey, newKey, strokes,
+      is ? { eklenen: [], silinenIdler: [] } : this.servis.penModel.diff(oldKey));
+    if (is) this.servis.penModel.gecmisiTemizle();
+    this.servis.saver.changed(id);
+    void this.servis.saver.flush();
+  }
+  if (!is && shown && shown !== s.modifiedTime) {
+    this.moveVersion(id, shown, s.modifiedTime);
+    const t = this.topic;
+    if (t) for (const list of Object.values(t.materials)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === id) f.modifiedTime = s.modifiedTime;
+    for (const m of this.mounted.values()) if (m.pdf && fileKey(m.pdf) === newKey) m.layer?.();
+  }
+  const previousKey = oldKey ?? (eski ? `${s.fileId}@${eski}` : null);
+  if (previousKey) {
+    const name = this.servis.penFileNames.get(previousKey);
+    if (name !== undefined) { this.servis.penFileNames.delete(previousKey); this.servis.penFileNames.set(`${s.fileId}@${s.modifiedTime}`, name); }
+  }
   this.metin?.unut(s.fileId);
   void this.servis.ocrKaynak?.then(k => k.unut(s.fileId), () => {});
   for (const k of [...this.servis.bosBilgi.keys()]) if (fileIdOf(k) === s.fileId) this.servis.bosBilgi.delete(k);
@@ -2281,10 +2322,16 @@ sayfaSurumuGeldi = async (s: EklenenSayfalar): Promise<void> => {
   if (this.prepared?.pages.some(has)) this.prepared = null;
   for (const t of topicCache.values()) {
     t.then(m => {
-      if (m && m !== this.topic?.materials) for (const list of Object.values(m)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === s.fileId) f.modifiedTime = s.modifiedTime;
+      if (m) for (const list of Object.values(m)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === s.fileId) f.modifiedTime = s.modifiedTime;
     }, () => {});
   }
   agacGecersiz();
+  const tur: DosyaDegisikligi['tur'] = !is ? 'sonaEkle' : is.tur === 'ekle' ? 'sayfaEkle' : is.tur === 'sil' || is.tur === 'kaldir' ? 'sayfaSil' : is.tur;
+  await this.servis.dosyaDegistiYay({
+    id: s.fileId, eski, surum: s.modifiedTime, tur, taraf: this.s.ad,
+    indeks: s.indeks ?? is?.sil?.indeks ?? is?.kaldir?.indeks ?? s.eskiSayfa,
+    adet: s.yeniSayfa - s.eskiSayfa, toplam: s.yeniSayfa,
+  });
 };
 
 // The open reader on the new version, at the new page (ekle) / the page before the removed one (kaldir)
@@ -2342,6 +2389,7 @@ sayfaIsiYurut = async (is: SayfaIsi, t: OpenTopic | null): Promise<void> => {
   const loc = this.bosSahte?.loc ?? this.driveLocation(), ctx = this.bosSahte ? this.sahteBaglam(this.bosSahte) : this.servis.sayfaIsiBaglami;
   if (tasiYolKilitli(is.konu)) { toast(dilT('tasi.suruyor')); return; }
   if (!loc || !ctx || this.servis.sayfaIsiDosyalari.has(is.fileId)) return;
+  if (this.servis.coptekiDosyalar.has(is.fileId)) { this.bayatCizimUyarisi(); return; }
   this.servis.sayfaIsiDosyalari.add(is.fileId);
   this.sayfaIsiYuzdesi('…');
   this.uploadNow([is.fileId]);   // the file's strokes go first (the queue); kalemBosMu checks they went
@@ -3179,9 +3227,10 @@ moveVersion = (id: string, oldMt: string, newMt: string): void => {
 
 // Task 5.6: adding pages at the end of a file (ozeteEkle.ts) goes through the pen's queue and cache.
 // Task 5.7: a new ozet.pdf (konuyaEkle.ts): its bytes into the cache, the topics are listed again.
-sayfaEklemeOrtami = (): Pick<KonuEklemeOrtami, 'deps' | 'sirada' | 'degisti' | 'yeniDosya' | 'konuDegisti'> => {
+sayfaEklemeOrtami = (): Pick<KonuEklemeOrtami, 'deps' | 'sirada' | 'kilitle' | 'degisti' | 'yeniDosya' | 'konuDegisti'> => {
   return {
     deps: this.servis.uploadDeps, sirada: (id, job) => this.servis.uploader.sirada(id, job), degisti: this.pagesAdded,
+    kilitle: id => this.dosyaYazmaKilidi(id, true),   // pages at the end: this reader may go on drawing
     yeniDosya: async f => { await putPdf(f.id, f.modifiedTime, f.bytes); this.servis.latestVersion.set(f.id, f.modifiedTime); },
     // a topic folder got a new file: every topic is listed again when it opens (a cheap listing).
     // An open reader on that topic lists it again after the adding (task 5.8g, refreshTopic).
@@ -3194,21 +3243,83 @@ sayfaEklemeOrtami = (): Pick<KonuEklemeOrtami, 'deps' | 'sirada' | 'degisti' | '
 // follow the new version: the file opens with its new pages next time. The page list on screen grows in
 // afterAdding (task 5.8g, refreshList); the pen record is fine: the old pages keep their numbers.
 pagesAdded = async (s: EklenenSayfalar): Promise<void> => {
-  await putPdf(s.fileId, s.modifiedTime, s.bytes);
-  this.servis.latestVersion.set(s.fileId, s.modifiedTime);
-  // task 5.8g: an open reader draws this file from the new version (the old pages are the same in it)
+  await this.sayfaSurumuGeldi(s);
   this.content?.newVersion(s.fileId, s.modifiedTime);
-  this.metin?.unut(s.fileId);   // task 6.3b
-  void this.servis.ocrKaynak?.then(k => k.unut(s.fileId), () => {});   // task 6.4c-3
-  const has = (p: BookPage) => p.dosyaId === s.fileId;
-  for (const [k, v] of [...pageCache]) if (v.pages.some(has)) pageCache.delete(k);
-  if (this.prepared?.pages.some(has)) this.prepared = null;
-  for (const t of topicCache.values()) {
-    t.then(m => {
-      if (m) for (const list of Object.values(m)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === s.fileId) f.modifiedTime = s.modifiedTime;
-    }, () => {});
+};
+
+// Cancel a gesture already in flight before any PDF write is enqueued. The file
+// lock is distinct from the pointer lock: its holder cannot be stolen as "idle".
+// kendisiYazar (pages added at the end): only the other reader waits; this one draws on as on one reader.
+dosyaYazmaKilidi = (id: string, kendisiYazar = false): (() => void) => {
+  if (this.servis.coptekiDosyalar.has(id)) throw new Error(dilT('iki.kalem.dosyaYenileniyor'));
+  const birak = cizimKilidi.dosyaKilitle(id, kendisiYazar ? this.s.ad : undefined);
+  for (const side of kendisiYazar ? [this.oteki()] : [this, this.oteki()]) {
+    if (side?.pages.some(p => p.dosyaId === id)) side.pen?.cancel();
   }
-  this.servis.yay('sayfalarDegisti', { id: s.fileId, surum: s.modifiedTime, taraf: this.s.ad });
+  return birak;
+};
+
+bayatCizimUyarisi = (): void => {
+  const now = performance.now();
+  if (now - this.kilitUyarisi < 3000) return;
+  this.kilitUyarisi = now;
+  toast(dilT('iki.kalem.dosyaYenileniyor'));
+};
+
+dosyaCizilebilir = (p: BookPage): boolean => {
+  if (!p.dosyaId || !cizimKilidi.dosyaSerbest(p.dosyaId, this.s.ad) || this.servis.sayfaIsiDosyalari.has(p.dosyaId)) return false;
+  if (!anahtarGuncel(fileKey(p), this.servis.eskiAnahtarlar, this.servis.coptekiDosyalar)) { this.bayatCizimUyarisi(); return false; }
+  return true;
+};
+
+otekiDosyaDegisti = async (v: DosyaDegisikligi): Promise<void> => {
+  if (v.taraf === this.s.ad) return;
+  this.metin?.unut(v.id);
+  if (this.prepared?.pages.some(p => p.dosyaId === v.id)) this.prepared = null;
+  const t = this.topic;
+  if (v.tur === 'cop') {
+    this.servis.coptekiDosyalar.add(v.id);
+    if (t) {
+      const shown = this.pages.some(p => p.dosyaId === v.id);
+      if (shown) { this.pen?.cancel(); await this.dosyaGitti(t, [v.id]); }
+      else { t.materials = materyallerdenCikar(t.materials, [v.id]); this.renderBar(); }
+    }
+    return;
+  }
+  if (t) for (const list of Object.values(t.materials)) for (const it of list) for (const f of [it.file, it.cozum]) if (f?.id === v.id) f.modifiedTime = v.surum;
+  if (!this.open || !this.content || !this.pages.some(p => p.dosyaId === v.id)) return;
+  const filePages = this.pages.filter(p => p.dosyaId === v.id);
+  if (filePages.length === v.toplam && filePages.every(p => p.modifiedTime === v.surum)) return; // a retry of an already shown PDF step
+  // Nothing in the visible list is mutated before the async preparation succeeds.
+  const pages = this.pages, content = this.content, session = this.session;
+  const plan = dosyaListesi(pages, v, this.focusPage());
+  this.pen?.cancel();
+  if (this.arama.acik) this.arama.kapat();
+  content.newVersion(v.id, v.surum);
+  try {
+    const ratios = await content.ratios(plan.pages);
+    if (!this.open || this.content !== content || this.session !== session || this.pages !== pages) return;
+    // came back after the writer stopped waiting, and a newer change replaced this version: the newer one shows
+    if (this.servis.eskiAnahtarlar.has(`${v.id}@${v.surum}`)) return;
+    // Navigation is allowed while sizes load. Preserve the content read NOW,
+    // rather than pulling the reader back to where preparation started.
+    const cur = this.focusPage();
+    const at = dosyaListesi(pages, v, cur).at;
+    const into = this.mode === 'pdf' && this.layout.heights[cur] ? (this.dom.scroll.scrollTop - this.layout.tops[cur]) / this.layout.heights[cur] : 0;
+    const first = pages.findIndex(p => p.dosyaId === v.id);
+    if (this.mainCount && first < this.mainCount) this.mainCount += plan.delta;
+    this.releaseAll();
+    this.showPages(plan.pages, ratios, at, dilT('okuyucu.materyaldeSayfaYok'));
+    if (this.mode === 'pdf') this.dom.scroll.scrollTop = this.layout.tops[at] + into * this.layout.heights[at];
+    this.showPageNumber();
+    this.renderBar();
+    if (this.tocOpen) this.renderToc();
+  } catch (e) {
+    // Keep the old keys. Even after the write lock is released, the model rejects
+    // them against latestVersion, rather than copying their old page indices.
+    console.warn('Öteki okuyucu yenilenemedi.', e);
+    this.bayatCizimUyarisi();
+  }
 };
 
 // The uploader's status → tool bar; errors and "offline" told once as a toast, success when the reader is closed
@@ -3422,12 +3533,7 @@ konuSayfaIsiVar = async (kitapId: string, yol: string): Promise<boolean> => {
     this.birak.push(
       servis.abone('dosyaSurumu', v => this.moveVersion(v.id, v.eski, v.yeni)),
       servis.abone('kalemDegisti', this.otekiKalemDegisti),
-      servis.abone('sayfalarDegisti', v => {
-        if (v.taraf === this.s.ad) return;
-        if (v.surum) this.content?.newVersion(v.id, v.surum);
-        this.metin?.unut(v.id);
-        if (this.prepared?.pages.some(p => p.dosyaId === v.id)) this.prepared = null;
-      }),
+      servis.abone('dosyaDegisti', this.otekiDosyaDegisti),
     );
   }
 

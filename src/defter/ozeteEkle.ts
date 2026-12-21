@@ -260,6 +260,7 @@ export async function ekleVeYukle(
 // ---- what the app calls ----
 
 export interface SayfaEklemeOrtami {
+  kilitle?(fileId: string): () => void; // held from enqueue through both readers' refresh
   yer: DriveLocation | null;        // main.ts: writer() ? driveLoc : null; null → nothing is written
   deps: UploadDeps;                 // the pen's: drivePdfApi + the PDF cache
   dosyaDrive: Pick<PdfOlusturDrive, 'klasorBilgisi'>;
@@ -310,6 +311,7 @@ export async function ozeteSayfaEkle(
   const yer = o.yer;
   const islemId = secenek.islemId ?? crypto.randomUUID();
   const om = secenek.olcum;
+  const birak = o.kilitle?.(fileId);
   try {
     await olc(om, '= dosya kontrolü (yer zinciri)', () => dosyaKontrol(om ? { ...o, dosyaDrive: zamanliDrive(o.dosyaDrive, om) } : o, yer, fileId, om), { grup: 'toplam' });   // dil-kontrol: yoksay
     const t0 = om?.zaman() ?? 0;
@@ -317,11 +319,14 @@ export async function ozeteSayfaEkle(
       // the file's pending strokes (and other files' uploads) went first
       if (om) om.adim('kalem kuyruğu bekleme', om.zaman() - t0, 'sira');   // dil-kontrol: yoksay
       await secenek.kuyrukOncesi?.();
-      return ekleVeYukle(o.deps, fileId, ek, islemId, secenek);
+      const result = await ekleVeYukle(o.deps, fileId, ek, islemId, secenek);
+      try { await olc(om, 'önbelleğe yaz + okuyucu sürümü', async () => { await o.degisti?.(result); }, { grup: 'cihaz', ek: { boyut: mb(result.bytes.byteLength) } }); } catch (e) { console.warn('Önbellek güncellenemedi; dosya bir sonraki açılışta indirilir.', e); }
+      return result;
     });
-    try { await olc(om, 'önbelleğe yaz + okuyucu sürümü', async () => { await o.degisti?.(s); }, { grup: 'cihaz', ek: { boyut: mb(s.bytes.byteLength) } }); } catch (e) { console.warn('Önbellek güncellenemedi; dosya bir sonraki açılışta indirilir.', e); }
     return s;
   } catch (e) {
     throw e instanceof TypeError ? new SayfaEklemeAgHatasi() : e;   // fetch failed: no connection
+  } finally {
+    birak?.();
   }
 }

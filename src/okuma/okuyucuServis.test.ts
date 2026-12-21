@@ -184,7 +184,7 @@ describe('okuyucuServis (A2: one shared service)', () => {
     const f = vi.fn();
     const birak = s.abone('dosyaSurumu', f);
     s.yay('dosyaSurumu', { id: 'a', eski: 'v1', yeni: 'v2' });
-    s.yay('sayfalarDegisti', { id: 'a' });
+    s.yay('dosyaDegisti', { id: 'a', surum: 'v2', tur: 'sonaEkle', adet: 1, taraf: 'a' });
     expect(f).toHaveBeenCalledTimes(1);
     expect(f).toHaveBeenCalledWith({ id: 'a', eski: 'v1', yeni: 'v2' });
     birak();

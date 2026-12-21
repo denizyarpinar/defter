@@ -999,6 +999,7 @@ export const en: Sozluk = {
   'iki.kalem.geriAlOteki': 'The last stroke was undone in the other book.',
   'iki.kalem.yineleOteki': 'The stroke was restored in the other book.',
   'iki.kalem.otekiCiziyor': 'Drawing is in progress in the other book; you can write here once it ends.',
+  'iki.kalem.dosyaYenileniyor': 'The file changed; the drawing was not saved. The topic can be reopened to draw again.',
   'iki.kalem.ayniDosya': 'This file is open in the other book too; notes show on both sides.',
   'iki.cop.otekiBekleyen': { bir: "This file is also open in the other book, with {n} unsaved change there. If it goes to the trash, that change can't be saved to Drive; it stays on this device and isn't deleted.", cok: "This file is also open in the other book, with {n} unsaved changes there. If it goes to the trash, those changes can't be saved to Drive; they stay on this device and aren't deleted." },
   'iki.ekle.hedef': 'Adding to: {kitap} › {konu}',

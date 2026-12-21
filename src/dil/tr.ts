@@ -1031,6 +1031,7 @@ export const tr = {
   'iki.kalem.geriAlOteki': 'Son çizgi öteki kitapta geri alındı.',
   'iki.kalem.yineleOteki': 'Çizgi öteki kitapta yeniden eklendi.',
   'iki.kalem.otekiCiziyor': 'Öteki kitapta çizim sürüyor; bitince burada yazılabilir.',
+  'iki.kalem.dosyaYenileniyor': 'Dosya değişti; çizim kaydedilmedi. Konu yeniden açılıp tekrar çizilebilir.',
   'iki.kalem.ayniDosya': 'Bu dosya öteki kitapta da açık; notlar iki tarafta birden görünür.',
   // D2-2 P6: B's Drive buttons, signing out
   'iki.cop.otekiBekleyen': { bir: "Bu dosya öteki kitapta da açık ve orada kaydedilmemiş {n} değişiklik var. Çöpe atılırsa Drive'a yazılamaz; cihazda kalır, silinmez.", cok: "Bu dosya öteki kitapta da açık ve orada kaydedilmemiş {n} değişiklik var. Çöpe atılırsa Drive'a yazılamaz; cihazda kalır, silinmez." },

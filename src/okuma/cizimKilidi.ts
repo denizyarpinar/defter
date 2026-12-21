@@ -10,6 +10,11 @@
 export type CizimTarafi = 'a' | 'b';
 
 export interface CizimKilidi {
+  // D2 senkron 4a: a PDF write of this file is going on. kendisi: the side doing the write may still draw
+  // (pages added at the end keep their numbers); without it every side waits. Gives back the release.
+  dosyaKilitle(id: string, kendisi?: CizimTarafi): () => void;
+  // May this side draw on the file now? No side (the shared pen model): only locks that hold every side count.
+  dosyaSerbest(id: string, taraf?: CizimTarafi): boolean;
   // A stroke / eraser drag wants to start on this side with this pointer: true = it may draw.
   al(taraf: CizimTarafi, pointerId: number): boolean;
   // The movement ended or was cancelled (pointerup / pointercancel / pen off / the side closed).
@@ -23,9 +28,30 @@ export interface CizimKilidi {
 
 // A new lock (tests make their own; the page uses the one below).
 export function cizimKilidiYap(): CizimKilidi {
+  const dosyalar = new Map<string, Map<CizimTarafi | null, number>>();   // file → exempt side (null: none) → count
   let sahibi: CizimTarafi | null = null;
   let isaretci: number | null = null;   // the pointer of the movement holding it
   return {
+    dosyaKilitle(id, kendisi) {
+      const muaf = kendisi ?? null;
+      const m = dosyalar.get(id) ?? new Map<CizimTarafi | null, number>();
+      dosyalar.set(id, m);
+      m.set(muaf, (m.get(muaf) ?? 0) + 1);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        const n = (m.get(muaf) ?? 1) - 1;
+        if (n) m.set(muaf, n); else m.delete(muaf);
+        if (!m.size && dosyalar.get(id) === m) dosyalar.delete(id);
+      };
+    },
+    dosyaSerbest(id, taraf) {
+      const m = dosyalar.get(id);
+      if (!m) return true;
+      for (const muaf of m.keys()) if (muaf === null || (taraf !== undefined && muaf !== taraf)) return false;
+      return true;
+    },
     al(taraf, pointerId) {
       if (sahibi !== null && sahibi !== taraf) return false;
       sahibi = taraf;
